@@ -1,0 +1,6 @@
+node_modules/
+dist/
+public/packs/
+shots/
+*.log
+.DS_Store

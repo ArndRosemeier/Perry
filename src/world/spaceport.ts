@@ -1,0 +1,372 @@
+import * as THREE from "three";
+import { Builder, DEG, TAU, arcSlab, cylinderUv, polar, transform } from "../engine/builder";
+import { Rng } from "../engine/rng";
+import { canvas, texture } from "../engine/textures";
+import { hullMaterial, paintHull, ringBulgeProfile } from "./hull";
+import type { Ctx } from "./props";
+import { crateStack } from "./props";
+import { spaceJet } from "./vehicles";
+
+/** Where the player starts: outside the terminal's gate, looking at the ship. */
+export const START = { x: 6, y: 0, z: 118, yaw: Math.PI };
+
+/** Centre and radius of the big ship of the line that stands behind the Korvette. */
+export const GIANT = { x: -470, z: -640, radius: 400, clearance: 30 };
+
+const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+
+function paintedText(text: string, sub: string, w: number, h: number, fg: string, bg: string | null): THREE.CanvasTexture {
+  return texture(
+    canvas(w, h, (ctx) => {
+      if (bg) {
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, w, h);
+      } else ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = fg;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      let size = h * (sub ? 0.5 : 0.7);
+      ctx.font = `700 ${size}px "Arial Narrow", "Helvetica Neue", Arial, sans-serif`;
+      while (ctx.measureText(text).width > w * 0.92) {
+        size *= 0.95;
+        ctx.font = `700 ${size}px "Arial Narrow", "Helvetica Neue", Arial, sans-serif`;
+      }
+      ctx.fillText(text, w / 2, sub ? h * 0.38 : h / 2);
+      if (sub) {
+        ctx.font = `500 ${h * 0.2}px "Helvetica Neue", Arial, sans-serif`;
+        ctx.fillText(sub, w / 2, h * 0.78);
+      }
+    }),
+    { repeat: false },
+  );
+}
+
+/** The apron: the ground, its painted lines and the Korvette's landing field. */
+function apron(c: Ctx): void {
+  const { b, M } = c;
+  const ground = new THREE.PlaneGeometry(6000, 6000, 1, 1);
+  ground.rotateX(-Math.PI / 2);
+  b.add(ground, M.apron);
+  // landing field K-21: rings, quadrant ticks, approach line from the terminal
+  const ring = (r: number, w: number, mat: THREE.Material, a0 = 0, a1 = TAU) => b.add(arcSlab(r - w / 2, r + w / 2, a0, a1, 0.004, 0.016, 160), mat, undefined, { collide: false });
+  ring(44, 0.5, M.paintYellow);
+  ring(46.2, 0.18, M.paintYellow);
+  ring(33, 0.22, M.paintWhite);
+  for (let i = 0; i < 24; i++) {
+    const a = i * 15 * DEG;
+    b.add(new THREE.BoxGeometry(0.3, 0.012, i % 6 === 0 ? 5 : 2.2), M.paintYellow, transform(...polar(i % 6 === 0 ? 47 : 45.4, a, 0.01).toArray(), a), { collide: false });
+  }
+  // walkway from the gate to the ramp
+  const lane = (x: number) => {
+    b.add(new THREE.BoxGeometry(0.22, 0.012, 86), M.paintWhite, transform(x, 0.01, 21 + 43), { collide: false });
+  };
+  lane(-2.9);
+  lane(2.9);
+  for (let z = 24; z < 106; z += 6) {
+    b.add(new THREE.BoxGeometry(1.0, 0.012, 0.22), M.paintYellow, transform(0, 0.01, z), { collide: false });
+    b.add(new THREE.BoxGeometry(0.22, 0.012, 2.2), M.paintYellow, transform(0, 0.01, z + 1.3), { collide: false });
+  }
+  b.add(new THREE.BoxGeometry(6.4, 0.012, 0.6), M.hazard, transform(0, 0.01, 20.2), { collide: false });
+  // long taxi lines across the apron
+  for (const [x0, z0, x1, z1] of [
+    [-400, 70, 400, 70],
+    [-400, -70, 400, -70],
+    [70, -400, 70, 104],
+    [-70, -400, -70, 104],
+    [-400, 104, 400, 104],
+  ] as const) {
+    const d = V(x1 - x0, 0, z1 - z0);
+    b.add(new THREE.BoxGeometry(0.35, 0.012, d.length()), M.paintYellow, transform((x0 + x1) / 2, 0.008, (z0 + z1) / 2, Math.atan2(d.x, d.z)), { collide: false });
+  }
+  // field number painted on the ground
+  const num = new THREE.Mesh(new THREE.PlaneGeometry(26, 8), new THREE.MeshStandardMaterial({ map: paintedText("K-21", "", 1024, 320, "#d9a514", null), transparent: true, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false }));
+  num.rotation.x = -Math.PI / 2;
+  num.position.set(-26, 0.02, 60);
+  num.receiveShadow = true;
+  num.renderOrder = 2;
+  b.extra(num);
+}
+
+/** A floodlight mast. */
+function mast(c: Ctx, x: number, z: number, ry: number): void {
+  const { b, M } = c;
+  b.at(x, 0, z, ry, () => {
+    b.cyl(M.strut, 0.5, 0.7, 0.5, 0, 0, 0, { segments: 12 });
+    b.cyl(M.white, 0.16, 0.26, 21, 0, 0.5, 0, { segments: 12 });
+    b.block(M.trim, 3.2, 0.35, 0.5, 0, 21.4, 0.2, 0, { collide: false });
+    for (let i = 0; i < 4; i++) {
+      b.add(new THREE.BoxGeometry(0.66, 0.5, 0.2), M.trim, transform(-1.2 + i * 0.8, 21.0, 0.42, 0, 0.5), { collide: false, uv: "keep" });
+      b.add(new THREE.BoxGeometry(0.56, 0.4, 0.04), M.lightCool, transform(-1.2 + i * 0.8, 20.95, 0.53, 0, 0.5), { collide: false, uv: "keep" });
+    }
+  });
+}
+
+/** A small electric service car. */
+function serviceCar(c: Ctx, x: number, z: number, ry: number, long = false): void {
+  const { b, M } = c;
+  const len = long ? 5.4 : 3.4;
+  b.at(x, 0, z, ry, () => {
+    b.block(M.white, 1.7, 0.55, len, 0, 0.3, 0);
+    b.block(M.white, 1.6, 0.85, 1.5, 0, 0.85, len / 2 - 0.95);
+    b.add(new THREE.BoxGeometry(1.5, 0.6, 0.05), M.glassDark, transform(0, 1.3, len / 2 - 0.19, 0, -0.2), { collide: false, uv: "keep" });
+    for (const s of [-1, 1]) b.block(M.glassDark, 0.04, 0.45, 1.1, s * 0.81, 1.15, len / 2 - 0.95, 0, { collide: false, uv: "keep" });
+    b.block(M.paintOrange, 1.72, 0.12, len + 0.02, 0, 0.48, 0, 0, { collide: false, uv: "keep" });
+    b.block(M.lightAmber, 0.5, 0.1, 0.16, 0, 1.7, len / 2 - 0.95, 0, { collide: false, uv: "keep" });
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.add(new THREE.CylinderGeometry(0.3, 0.3, 0.22, 16), M.rubber, transform(sx * 0.8, 0.3, sz * (len / 2 - 0.7), 0, 0, Math.PI / 2), { collide: false, uv: "keep" });
+    if (long) {
+      b.block(M.strut, 1.6, 0.08, 3.2, 0, 0.85, -0.95, 0, { collide: false });
+      b.block(M.crate, 1.4, 1.0, 1.3, 0, 0.93, -0.4);
+      b.block(M.crateBlue, 1.4, 0.8, 1.2, 0, 0.93, -1.8);
+    }
+  });
+}
+
+/** The curved terminal with its gate and the covered walk in front of it. */
+function terminal(c: Ctx): void {
+  const { b, M } = c;
+  const centreZ = 0;
+  const rIn = 142;
+  const rOut = 196;
+  const a0 = -52 * DEG;
+  const a1 = 52 * DEG;
+  b.at(0, 0, centreZ, 0, () => {
+    const piece = (ri: number, ro: number, y0: number, y1: number, mat: THREE.Material, collide = true, from = a0, to = a1) => {
+      const g = arcSlab(ri, ro, from, to, y0, y1, 72);
+      cylinderUv(g, 8);
+      b.add(g, mat, undefined, { uv: "keep", collide });
+    };
+    // five floors: white bands with dark glazing between, stepping back as they rise
+    const floors = 5;
+    for (let f = 0; f < floors; f++) {
+      const y = f * 6.5;
+      const step = f * 2.4;
+      piece(rIn + step + 0.6, rOut - step * 0.4, y + 1.4, y + 5.3, M.glassDark, f === 0);
+      piece(rIn + step, rOut - step * 0.4 + 0.5, y + 5.3, y + 7.9, M.white, false);
+      piece(rIn + step - 1.4, rIn + step + 0.2, y + 6.4, y + 6.9, M.white, false);
+    }
+    piece(rIn + 0.2, rOut + 0.5, 0, 1.4, M.white);
+    piece(rIn + 11, rOut - 6, floors * 6.5 + 1.4, floors * 6.5 + 4.5, M.white, false);
+    piece(rIn + 12, rOut - 7, floors * 6.5 + 2.0, floors * 6.5 + 3.6, M.glassDark, false);
+    // mullions along the ground floor glazing
+    for (let i = 0; i <= 52; i++) {
+      const a = a0 + ((a1 - a0) * i) / 52;
+      const p = polar(rIn + 0.55, a, 0);
+      b.block(M.white, 0.35, 5.4, 0.5, p.x, 1.2, p.z, a, { collide: false });
+    }
+    // the gate: a tall portal breaking the facade, glazed doors standing open
+    const ga = Math.asin(START.x / rIn);
+    b.block(M.white, 15, 9.5, 2.4, ...polar(rIn - 0.2, ga, 0).toArray(), ga);
+    b.block(M.glassDark, 11.5, 6.6, 2.6, ...polar(rIn - 0.2, ga, 0).toArray(), ga, { collide: false });
+    b.block(M.lightWarm, 11.5, 0.3, 2.66, ...polar(rIn - 0.2, ga, 6.6).toArray(), ga, { collide: false, uv: "keep" });
+    // covered walk: a long canopy on slim columns
+    const g = arcSlab(rIn - 12.5, rIn + 0.6, a0 * 0.62, a1 * 0.62, 5.6, 6.0, 48);
+    cylinderUv(g, 8);
+    b.add(g, M.white, undefined, { uv: "keep", collide: false });
+    b.add(arcSlab(rIn - 12.6, rIn - 12.4, a0 * 0.62, a1 * 0.62, 5.5, 6.1, 48), M.trim, undefined, { collide: false, uv: "keep" });
+    b.add(arcSlab(rIn - 11.8, rIn - 11.2, a0 * 0.6, a1 * 0.6, 5.52, 5.6, 48), M.lightWarm, undefined, { collide: false, uv: "keep" });
+    b.add(arcSlab(rIn - 5.8, rIn - 5.2, a0 * 0.6, a1 * 0.6, 5.52, 5.6, 48), M.lightWarm, undefined, { collide: false, uv: "keep" });
+    for (let i = 0; i <= 26; i++) {
+      const a = a0 * 0.6 + ((a1 - a0) * 0.6 * i) / 26;
+      if (Math.abs(a - ga) < 0.03) continue;
+      const p = polar(rIn - 11.6, a, 0);
+      b.cyl(M.white, 0.2, 0.26, 5.6, p.x, 0, p.z, { segments: 14 });
+    }
+    // paving under the canopy
+    const pave = arcSlab(rIn - 13.5, rIn + 0.2, a0 * 0.64, a1 * 0.64, 0.003, 0.03, 48);
+    b.add(pave, M.white, undefined, { collide: false, uvScale: 4 });
+  });
+
+  // the terminal's name over the gate, and the departure board beside the walk
+  const ga = Math.asin(START.x / rIn);
+  const name = new THREE.Mesh(
+    new THREE.PlaneGeometry(40, 5),
+    new THREE.MeshStandardMaterial({ map: paintedText("TERRANIA  RAUMHAFEN", "", 2048, 256, "#27425f", null), transparent: true, roughness: 0.5, depthWrite: false }),
+  );
+  name.position.copy(polar(rIn - 1.5, ga, 14.5));
+  name.rotation.y = ga + Math.PI;
+  name.renderOrder = 3;
+  b.extra(name);
+  const board = polar(rIn - 9, ga - 0.07, 0);
+  b.at(board.x, 0, board.z, ga + Math.PI + 0.25, () => {
+    b.cyl(M.strut, 0.12, 0.16, 2.2, -1.5, 0, 0, { segments: 10 });
+    b.cyl(M.strut, 0.12, 0.16, 2.2, 1.5, 0, 0, { segments: 10 });
+    b.block(M.trim, 3.8, 1.7, 0.2, 0, 2.1, 0);
+    c.kit.signs.plate(b, "ABFLUG  ·  FELD K-21", "Korvette K-21 · Solare Flotte · Einstieg frei", transform(0, 3.35, 0.11), 3.5, "deck");
+    c.kit.signs.plate(b, "FELD K-20  ·  SPACE-JET", "Wartung", transform(0, 2.55, 0.11), 3.5, "door");
+  });
+}
+
+/** White towers of the city: a few near ones with character, many far ones as a skyline. */
+function city(c: Ctx, rng: Rng): void {
+  const { b, M } = c;
+  const tower = (x: number, z: number, w: number, h: number, kind: number) => {
+    b.at(x, 0, z, rng.next() * TAU, () => {
+      const o = { collide: false, uvScale: 14 } as const;
+      if (kind === 0) {
+        // slab with a crown and a mast
+        b.block(M.white, w, h, w * 0.55, 0, 0, 0, 0, o);
+        b.block(M.glassDark, w * 0.84, h * 0.86, w * 0.57, 0, h * 0.06, 0, 0, { collide: false, uv: "keep" });
+        b.block(M.white, w * 0.7, h * 0.08, w * 0.4, 0, h, 0, 0, o);
+        b.cyl(M.white, w * 0.02, w * 0.05, h * 0.22, 0, h * 1.08, 0, { collide: false, segments: 8 });
+      } else if (kind === 1) {
+        // round tower that narrows, with a saucer deck
+        b.cyl(M.white, w * 0.32, w * 0.5, h, 0, 0, 0, { collide: false, segments: 20 });
+        b.cyl(M.glassDark, w * 0.9, w * 0.5, h * 0.04, 0, h * 0.78, 0, { collide: false, segments: 28 });
+        b.cyl(M.white, w * 0.95, w * 0.9, h * 0.015, 0, h * 0.82, 0, { collide: false, segments: 28 });
+        b.cyl(M.white, w * 0.03, w * 0.2, h * 0.25, 0, h, 0, { collide: false, segments: 10 });
+      } else {
+        // stepped tower
+        b.block(M.white, w, h * 0.55, w, 0, 0, 0, 0, o);
+        b.block(M.glassDark, w * 1.01, h * 0.5, w * 0.7, 0, h * 0.03, 0, 0, { collide: false, uv: "keep" });
+        b.block(M.white, w * 0.7, h * 0.3, w * 0.7, 0, h * 0.55, 0, 0, o);
+        b.block(M.white, w * 0.4, h * 0.15, w * 0.4, 0, h * 0.85, 0, 0, o);
+        b.cyl(M.white, w * 0.02, w * 0.06, h * 0.2, 0, h, 0, { collide: false, segments: 8 });
+      }
+    });
+  };
+  // the skyline: rings of towers around the port, thinner toward the open apron in front of the ship
+  for (let i = 0; i < 230; i++) {
+    const a = rng.next() * TAU;
+    const r = rng.range(900, 2600);
+    const x = Math.sin(a) * r;
+    const z = Math.cos(a) * r;
+    if (Math.hypot(x - GIANT.x, z - GIANT.z) < GIANT.radius + 260) continue;
+    tower(x, z, rng.range(40, 110), rng.range(120, 620) * (r / 1500), rng.int(0, 2));
+  }
+  // two landmark towers flanking the view, as in the reference picture
+  tower(-300, 330, 90, 420, 0);
+  tower(360, 260, 70, 360, 1);
+  tower(250, -420, 80, 300, 2);
+}
+
+/** The ship of the line behind the Korvette: an 800 m sphere on its struts. */
+function giant(b: Builder, c: Ctx): void {
+  const { M } = c;
+  const { x, z, radius: R, clearance } = GIANT;
+  const cy = R + clearance;
+  const windowRows = [];
+  for (let lat = -70; lat <= 70; lat += 5) {
+    if (Math.abs(lat) < 6) continue;
+    windowRows.push({ lat: lat + 1.2, count: Math.round(260 * Math.cos(lat * DEG)), lit: 0.3, h: 0.34 });
+  }
+  const maps = paintHull({
+    seed: 5,
+    base: [150, 156, 163],
+    platesAround: 150,
+    plateRows: 84,
+    hatches: 260,
+    bands: [
+      { lat: 0, half: 3.2, shade: 0.28 },
+      { lat: 3.4, half: 0.22, shade: 0.5 },
+      { lat: -3.4, half: 0.22, shade: 0.5 },
+      { lat: 35, half: 0.3, shade: 0.3 },
+      { lat: -35, half: 0.3, shade: 0.3 },
+    ],
+    windowRows,
+    markings: [
+      { angle: 0.45, lat: 22, text: "TERRANIA", size: 6, emblem: true },
+      { angle: 0.45 + Math.PI, lat: 22, text: "TERRANIA", size: 6, emblem: true },
+    ],
+    gates: [
+      { angle: 0.2, y0: -0.62, y1: -0.5, width: 0.3 },
+      { angle: 1.9, y0: -0.3, y1: -0.2, width: 0.22 },
+      { angle: -1.1, y0: -0.3, y1: -0.2, width: 0.22 },
+    ],
+  });
+  const mat = hullMaterial(maps, "giantHull");
+  mat.bumpScale = 3;
+  const hull = new THREE.Mesh(new THREE.SphereGeometry(R, 192, 128), mat);
+  hull.position.set(x, cy, z);
+  // turn it so the marking faces the port
+  hull.rotation.y = Math.atan2(-x, -z) - 0.45;
+  hull.castShadow = false;
+  hull.receiveShadow = false;
+  hull.name = "giantHull";
+  b.extra(hull);
+  b.at(x, 0, z, 0, () => {
+    const ring = new THREE.LatheGeometry(ringBulgeProfile(R, 24, 15), 160).toNonIndexed();
+    ring.computeVertexNormals();
+    cylinderUv(ring, 60);
+    b.add(ring, M.hullDark, transform(0, cy, 0), { uv: "keep", collide: false });
+    for (let i = 0; i < 36; i++) {
+      const a = i * 10 * DEG;
+      b.rod(M.trim, polar(R + 20, a, cy), polar(R + 29, a, cy), 8, { segments: 16, r2: 9.5 });
+      b.rod(M.lightAmber, polar(R + 28.6, a, cy), polar(R + 29.2, a, cy), 3.2, { segments: 12 });
+    }
+    // twenty-four landing struts, each as thick as a tower
+    for (let i = 0; i < 24; i++) {
+      const a = i * 15 * DEG + 7.5 * DEG;
+      const rTop = R * 0.56;
+      const top = polar(rTop, a, cy - Math.sqrt(R * R - rTop * rTop) + 4);
+      const foot = polar(R * 0.8, a, 4);
+      const mid = top.clone().lerp(foot, 0.5);
+      b.rod(M.strut, top, mid, 9, { segments: 16 });
+      b.rod(M.steel, mid, foot, 6, { segments: 16 });
+      b.cyl(M.strut, 20, 24, 4, foot.x, 0, foot.z, { collide: false, segments: 20 });
+      b.sphere(M.hullDark, 26, top.x, top.y - 4, top.z, { collide: false, scale: [1, 0.45, 1], segments: 16 });
+    }
+    // lower pole lock with its ramp, lit: the scale of the thing against people
+    b.cyl(M.hullDark, 46, 40, clearance - 12, 0, 12, 0, { collide: false, segments: 32 });
+    b.cyl(M.lightWarm, 30, 30, 0.6, 0, 11.6, 0, { collide: false, segments: 32 });
+    b.add(new THREE.BoxGeometry(34, 2, 70), M.hullDark, transform(0, 6.5, 66, 0, 0.17), { collide: false });
+    b.collider(new THREE.CylinderGeometry(R * 0.82, R * 0.82, 40, 24), transform(0, 20, 0));
+  });
+}
+
+export function buildSpaceport(c: Ctx): void {
+  const { b, M, kit } = c;
+  const rng = new Rng(2040);
+  apron(c);
+  terminal(c);
+  city(c, rng);
+  giant(b, c);
+
+  // neighbouring fields: Space-Jets of the standard 30 m type
+  for (const [x, z, ry, name, r] of [
+    [96, 44, -2.2, "SJ-7", 22],
+    [-104, 30, 2.0, "SJ-12", 22],
+    [150, -110, 0.6, "SJ-3", 22],
+  ] as const) {
+    b.at(x, 0, z, ry, () => spaceJet(c, 30, { name }));
+    b.at(x, 0, z, 0, () => {
+      b.add(arcSlab(r - 0.2, r + 0.2, 0, TAU, 0.004, 0.016, 96), M.paintYellow, undefined, { collide: false });
+      b.add(arcSlab(r + 1.6, r + 1.72, 0, TAU, 0.004, 0.016, 96), M.paintWhite, undefined, { collide: false });
+    });
+  }
+
+  // floodlight masts round the field and along the walk
+  for (const aDeg of [38, 142, 218, 322]) {
+    const p = polar(54, aDeg * DEG, 0);
+    mast(c, p.x, p.z, aDeg * DEG + Math.PI);
+  }
+  mast(c, -16, 96, Math.PI * 0.75);
+  mast(c, 28, 96, -Math.PI * 0.75);
+
+  // cargo waiting to be loaded, service cars, a fuel bowser
+  crateStack(c, rng, -13, 0, 30, 0.2, 4);
+  crateStack(c, rng, -15, 0, 36, 0.1, 3);
+  crateStack(c, rng, 11, 0, 34, -0.3, 3);
+  crateStack(c, rng, 14, 0, 52, 1.4, 4);
+  crateStack(c, rng, -30, 0, 78, 0.8, 5);
+  crateStack(c, rng, 38, 0, 84, -0.5, 4);
+  serviceCar(c, 9.5, 27, 2.6, true);
+  serviceCar(c, -9, 46, 0.4);
+  serviceCar(c, 22, 70, -1.2);
+  serviceCar(c, -22, 100, 1.9, true);
+  serviceCar(c, 70, 20, 0.3);
+  // bowser: a tank trailer hooked to a strut
+  b.at(-19, 0, 15, -0.7, () => {
+    b.block(M.strut, 2.2, 0.3, 6.5, 0, 0.55, 0);
+    b.add(new THREE.CapsuleGeometry(1.05, 4.0, 10, 24), M.white, transform(0, 1.9, 0, 0, Math.PI / 2), { uv: "keep" });
+    b.add(new THREE.CylinderGeometry(1.07, 1.07, 0.5, 24, 1, true), M.paintOrange, transform(0, 1.9, 0, 0, Math.PI / 2), { collide: false, uv: "keep" });
+    for (const sx of [-1, 1]) for (const sz of [-2.3, -1.3, 2.2]) b.add(new THREE.CylinderGeometry(0.45, 0.45, 0.3, 16), M.rubber, transform(sx * 1.0, 0.45, sz, 0, 0, Math.PI / 2), { collide: false, uv: "keep" });
+    kit.signs.plate(b, "DEUTERIUM", "Vorsicht · tiefkalt", transform(1.08, 1.9, 0.2, Math.PI / 2), 2.0, "warn");
+  });
+  // low kerb lights along the walkway
+  for (let z = 24; z <= 102; z += 13) {
+    for (const s of [-1, 1]) {
+      b.cyl(M.trim, 0.09, 0.12, 0.5, s * 3.6, 0, z, { segments: 10 });
+      b.cyl(M.lightWarm, 0.1, 0.1, 0.1, s * 3.6, 0.5, z, { collide: false, segments: 10 });
+    }
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "name": "perry",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "packs": "actors-packs public/packs",
+    "shots": "node scripts/shots.mjs"
+  },
+  "dependencies": {
+    "@actors/generator": "https://github.com/ArndRosemeier/Actors/releases/download/v0.37.4/actors-generator-0.37.4.tgz",
+    "three": "^0.186.1",
+    "three-mesh-bvh": "^0.10.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.186.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  }
+}
