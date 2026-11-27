@@ -7,6 +7,8 @@ Personal fan project. Perry Rhodan and everything belonging to it are the proper
 rights holders; nothing from the novels, the cutaway drawings or any other publication is
 copied into this repository.
 
+Play it: <https://arndrosemeier.github.io/Perry/> (built and published from `main` by `.github/workflows/pages.yml`).
+
 ## Run it
 
 ```sh
