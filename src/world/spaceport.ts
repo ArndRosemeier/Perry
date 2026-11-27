@@ -5,7 +5,7 @@ import { canvas, texture } from "../engine/textures";
 import { hullMaterial, paintHull, ringBulgeProfile } from "./hull";
 import type { Ctx } from "./props";
 import { crateStack } from "./props";
-import { spaceJet } from "./vehicles";
+import { bowser, serviceCar, spaceJet } from "./vehicles";
 
 /** Where the player starts: outside the terminal's gate, looking at the ship. */
 export const START = { x: 6, y: 0, z: 118, yaw: Math.PI };
@@ -214,24 +214,9 @@ function mast(c: Ctx, x: number, z: number, ry: number): void {
   });
 }
 
-/** A small electric service car. */
-function serviceCar(c: Ctx, x: number, z: number, ry: number, long = false): void {
-  const { b, M } = c;
-  const len = long ? 5.4 : 3.4;
-  b.at(x, 0, z, ry, () => {
-    b.block(M.white, 1.7, 0.55, len, 0, 0.3, 0);
-    b.block(M.white, 1.6, 0.85, 1.5, 0, 0.85, len / 2 - 0.95);
-    b.add(new THREE.BoxGeometry(1.5, 0.6, 0.05), M.glassDark, transform(0, 1.3, len / 2 - 0.19, 0, -0.2), { collide: false, uv: "keep" });
-    for (const s of [-1, 1]) b.block(M.glassDark, 0.04, 0.45, 1.1, s * 0.81, 1.15, len / 2 - 0.95, 0, { collide: false, uv: "keep" });
-    b.block(M.paintOrange, 1.72, 0.12, len + 0.02, 0, 0.48, 0, 0, { collide: false, uv: "keep" });
-    b.block(M.lightAmber, 0.5, 0.1, 0.16, 0, 1.7, len / 2 - 0.95, 0, { collide: false, uv: "keep" });
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.add(new THREE.CylinderGeometry(0.3, 0.3, 0.22, 16), M.rubber, transform(sx * 0.8, 0.3, sz * (len / 2 - 0.7), 0, 0, Math.PI / 2), { collide: false, uv: "keep" });
-    if (long) {
-      b.block(M.strut, 1.6, 0.08, 3.2, 0, 0.85, -0.95, 0, { collide: false });
-      b.block(M.crate, 1.4, 1.0, 1.3, 0, 0.93, -0.4);
-      b.block(M.crateBlue, 1.4, 0.8, 1.2, 0, 0.93, -1.8);
-    }
-  });
+/** A service car placed on the apron. */
+function car(c: Ctx, x: number, z: number, ry: number, long = false): void {
+  c.b.at(x, 0, z, ry, () => serviceCar(c, long));
 }
 
 /** The curved terminal with its gate and the covered walk in front of it. */
@@ -462,7 +447,7 @@ function giant(b: Builder, c: Ctx): void {
 }
 
 export function buildSpaceport(c: Ctx): void {
-  const { b, M, kit } = c;
+  const { b, M } = c;
   const rng = new Rng(2040);
   apron(c);
   terminal(c);
@@ -497,19 +482,12 @@ export function buildSpaceport(c: Ctx): void {
   crateStack(c, rng, 14, 0, 52, 1.4, 4);
   crateStack(c, rng, -30, 0, 78, 0.8, 5);
   crateStack(c, rng, 38, 0, 84, -0.5, 4);
-  serviceCar(c, 9.5, 27, 2.6, true);
-  serviceCar(c, -9, 46, 0.4);
-  serviceCar(c, 22, 70, -1.2);
-  serviceCar(c, -22, 100, 1.9, true);
-  serviceCar(c, 70, 20, 0.3);
-  // bowser: a tank trailer hooked to a strut
-  b.at(-19, 0, 15, -0.7, () => {
-    b.block(M.strut, 2.2, 0.3, 6.5, 0, 0.55, 0);
-    b.add(new THREE.CapsuleGeometry(1.05, 4.0, 10, 24), M.white, transform(0, 1.9, 0, 0, Math.PI / 2), { uv: "keep" });
-    b.add(new THREE.CylinderGeometry(1.07, 1.07, 0.5, 24, 1, true), M.paintOrange, transform(0, 1.9, 0, 0, Math.PI / 2), { collide: false, uv: "keep" });
-    for (const sx of [-1, 1]) for (const sz of [-2.3, -1.3, 2.2]) b.add(new THREE.CylinderGeometry(0.45, 0.45, 0.3, 16), M.rubber, transform(sx * 1.0, 0.45, sz, 0, 0, Math.PI / 2), { collide: false, uv: "keep" });
-    kit.signs.plate(b, "DEUTERIUM", "Vorsicht · tiefkalt", transform(1.08, 1.9, 0.2, Math.PI / 2), 2.0, "warn");
-  });
+  car(c, 9.5, 27, 2.6, true);
+  car(c, -9, 46, 0.4);
+  car(c, 22, 70, -1.2);
+  car(c, -22, 100, 1.9, true);
+  car(c, 70, 20, 0.3);
+  b.at(-28.6, 0, 16.5, 30 * DEG, () => bowser(c));
   // low kerb lights along the walkway
   for (let z = 24; z <= 102; z += 13) {
     for (const s of [-1, 1]) {

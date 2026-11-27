@@ -125,6 +125,7 @@ export function createMaterials() {
     paintRed: std("paintRed", { color: "#a3261d", roughness: 0.5, metalness: 0.2 }),
     paintWhite: std("paintWhite", { color: "#e6e8ea", roughness: 0.6, metalness: 0 }),
     paintOrange: std("paintOrange", { color: "#c96a1e", roughness: 0.5, metalness: 0.2 }),
+    leaf: std("leaf", { color: "#3d6e34", roughness: 0.7, metalness: 0 }),
     copper: std("copper", { color: "#b87345", roughness: 0.3, metalness: 1 }),
     crate: std("crate", { ...container, bumpScale: 2.5, roughness: 0.55, metalness: 0.6 }, 1.6),
     crateBlue: std("crateBlue", { ...containerBlue, bumpScale: 2.5, roughness: 0.55, metalness: 0.5 }, 1.6),

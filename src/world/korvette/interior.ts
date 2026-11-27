@@ -5,7 +5,6 @@ import { canvas, texture } from "../../engine/textures";
 import type { Ctx } from "../props";
 import {
   arcRailing,
-  bunk,
   ceilingPanel,
   ceilingRing,
   console_,
@@ -19,7 +18,6 @@ import {
   railing,
   rounded,
   seat,
-  stool,
   table,
   tank,
   wallScreen,
@@ -175,14 +173,27 @@ function deck1(s: Shell, lining: THREE.Material): void {
   }
   const loader = polar(6.2, 300 * DEG, y);
   b.at(loader.x, y, loader.z, 30 * DEG, () => {
-    b.block(M.paintYellow, 1.3, 0.35, 2.3, 0, 0.22, 0);
-    b.block(M.trim, 1.2, 0.5, 0.7, 0, 0.57, -0.75);
-    b.block(M.seat, 0.5, 0.5, 0.12, 0, 0.9, -0.45, 0, { collide: false, uv: "keep" });
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.add(new THREE.CylinderGeometry(0.22, 0.22, 0.16, 14), M.rubber, transform(sx * 0.6, 0.22, sz * 0.8, 0, 0, Math.PI / 2), { collide: false, uv: "keep" });
-    b.block(M.steel, 0.1, 1.5, 0.1, -0.4, 0.4, 1.1, 0, { collide: false });
-    b.block(M.steel, 0.1, 1.5, 0.1, 0.4, 0.4, 1.1, 0, { collide: false });
-    b.block(M.steel, 1.1, 0.06, 0.9, 0, 0.42, 1.55, 0, { collide: false });
-    b.block(M.lightAmber, 0.12, 0.08, 0.12, 0, 1.08, -0.75, 0, { collide: false, uv: "keep" });
+    // an antigrav loader: a yellow body with a driver's stand, lift forks on a mast, field pads underneath
+    const k = { collide: false, uv: "keep" } as const;
+    b.add(rounded(1.3, 0.5, 2.1, 0.08), M.paintYellow, transform(0, 0.45, -0.2));
+    b.add(rounded(1.32, 0.1, 2.12, 0.04), M.gunmetal, transform(0, 0.2, -0.2), k);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      b.cyl(M.gunmetal, 0.2, 0.22, 0.06, sx * 0.42, 0.1, -0.2 + sz * 0.75, { collide: false, segments: 20 });
+      b.cyl(M.lightCyan, 0.16, 0.16, 0.01, sx * 0.42, 0.095, -0.2 + sz * 0.75, { collide: false, segments: 20 });
+    }
+    b.add(rounded(1.1, 0.9, 0.5, 0.06), M.paintYellow, transform(0, 1.1, -0.95), k);
+    b.add(rounded(0.9, 0.04, 0.4, 0.02), M.consoleTop, transform(0, 1.56, -0.92, 0, -0.35), k);
+    c.kit.screens.quad(b, 0.5, 0.22, transform(0, 1.565, -0.88, 0, -Math.PI / 2 - 0.35), 2);
+    b.add(rounded(1.2, 0.06, 0.12, 0.03), M.gunmetal, transform(0, 1.3, -1.25), k);
+    for (const sx of [-1, 1]) b.rod(M.chrome, V(sx * 0.5, 0.7, -1.22), V(sx * 0.5, 1.55, -1.22), 0.025, { segments: 8 });
+    b.rod(M.chrome, V(-0.5, 1.55, -1.22), V(0.5, 1.55, -1.22), 0.025, { segments: 8 });
+    // mast and forks
+    for (const sx of [-0.42, 0.42]) b.add(rounded(0.1, 1.9, 0.12, 0.02), M.gunmetal, transform(sx, 1.0, 0.92), k);
+    b.add(rounded(0.94, 0.1, 0.12, 0.02), M.gunmetal, transform(0, 1.92, 0.92), k);
+    b.add(rounded(1.0, 0.36, 0.06, 0.02), M.gunmetal, transform(0, 0.55, 1.0), k);
+    for (const sx of [-0.3, 0.3]) b.add(rounded(0.12, 0.05, 1.1, 0.015), M.steel, transform(sx, 0.4, 1.57), k);
+    b.add(new THREE.BoxGeometry(0.2, 0.06, 0.06), M.lightAmber, transform(0, 1.99, 0.92), k);
+    for (const sx of [-1, 1]) b.add(rounded(0.2, 0.08, 0.03, 0.02), M.lightWarm, transform(sx * 0.45, 0.55, 0.86), k);
   });
   const desk = polar(5.2, 232 * DEG, y);
   console_(c, desk.x, y, desk.z, 232 * DEG + Math.PI, { w: 1.4, variant: 5, tall: true });
@@ -197,6 +208,143 @@ function deck1(s: Shell, lining: THREE.Material): void {
   s.lights.push({ deck: 1, position: V(0, y + 2.6, 7.5), color: WARM, intensity: 16, distance: 9 });
 }
 
+/** A rib up the inside of the hull lining at angle a, from y0 to y1, following the sphere. */
+function liningRib(c: Ctx, a: number, y0: number, y1: number, depth: number, width: number, mat: THREE.Material, inset = 0): void {
+  const n = Math.max(2, Math.round((y1 - y0) / 1.2));
+  const t = new THREE.Vector3(Math.cos(a), 0, -Math.sin(a));
+  for (let j = 0; j < n; j++) {
+    const ya = y0 + ((y1 - y0) * j) / n;
+    const yb = y0 + ((y1 - y0) * (j + 1)) / n;
+    const pa = polar(radiusAt(ya, LINING_R) - inset - depth / 2, a, ya);
+    const pb = polar(radiusAt(yb, LINING_R) - inset - depth / 2, a, yb);
+    const up = new THREE.Vector3().subVectors(pb, pa);
+    const len = up.length();
+    up.normalize();
+    const z = new THREE.Vector3().crossVectors(t, up);
+    const m = new THREE.Matrix4().makeBasis(t, up, z).setPosition(pa.clone().add(pb).multiplyScalar(0.5));
+    c.b.add(new THREE.BoxGeometry(width, len + 0.02, depth), mat, m, { collide: false, uv: "keep" });
+  }
+}
+
+/** A rescue boat in its cradle, nose to +Z. */
+function rescueBoat(c: Ctx, n: number): void {
+  const { b, M, kit } = c;
+  const k = { collide: false, uv: "keep" } as const;
+  const cy = 1.75;
+  b.add(new THREE.CapsuleGeometry(1.25, 4.2, 12, 32), M.paintWhite, transform(0, cy, 0, 0, Math.PI / 2), { uv: "keep" });
+  b.add(new THREE.CylinderGeometry(1.265, 1.265, 0.5, 32, 1, true), M.paintOrange, transform(0, cy, 0.9, 0, Math.PI / 2), k);
+  b.add(new THREE.CylinderGeometry(1.262, 1.262, 0.06, 32, 1, true), M.gunmetal, transform(0, cy, -1.0, 0, Math.PI / 2), k);
+  // canopy: a dark window band round the nose
+  b.add(new THREE.CylinderGeometry(1.262, 1.262, 0.42, 32, 1, true, -0.7, 1.4), M.glassDark, transform(0, cy + 0.05, 2.0, 0, Math.PI / 2), k);
+  // side hatches with a grab rail, small ports
+  for (const s of [-1, 1]) {
+    b.add(rounded(0.06, 1.15, 0.8, 0.12), M.paintWhite, transform(s * 1.24, cy - 0.05, -0.2), k);
+    b.add(rounded(0.065, 1.05, 0.7, 0.1), M.gunmetal, transform(s * 1.245, cy - 0.05, -0.2), k);
+    b.add(rounded(0.07, 0.95, 0.6, 0.09), M.paintWhite, transform(s * 1.25, cy - 0.05, -0.2), k);
+    b.add(rounded(0.04, 0.04, 0.4, 0.015), M.chrome, transform(s * 1.28, cy + 0.2, -0.2), k);
+    for (const z of [0.7, 1.3]) b.add(new THREE.CylinderGeometry(0.12, 0.12, 0.04, 16), M.glassDark, transform(s * 1.235, cy + 0.25, z, 0, 0, Math.PI / 2), k);
+  }
+  // stern: a thruster bell in a collar, manoeuvring nozzles, a beacon
+  b.add(new THREE.CylinderGeometry(0.62, 0.8, 0.4, 24), M.gunmetal, transform(0, cy, -3.4, 0, Math.PI / 2), k);
+  b.add(new THREE.CylinderGeometry(0.5, 0.35, 0.5, 24, 1, true), M.steel, transform(0, cy, -3.75, 0, Math.PI / 2), k);
+  b.add(new THREE.CircleGeometry(0.34, 24), M.lightAmber, transform(0, cy, -3.62, Math.PI), k);
+  for (const [x, yy] of [
+    [0.9, 0.6],
+    [-0.9, 0.6],
+    [0.9, -0.6],
+    [-0.9, -0.6],
+  ] as const) b.add(new THREE.CylinderGeometry(0.06, 0.09, 0.14, 10), M.gunmetal, transform(x, cy + yy, 1.8, 0, 0, Math.atan2(-yy, -x) - Math.PI / 2), k);
+  b.sphere(M.lightRed, 0.06, 0, cy + 1.26, -1.6, { collide: false, segments: 10 });
+  // cradle: two curved arms on a base, with clamp pads
+  for (const z of [-1.6, 1.4]) {
+    b.add(rounded(2.9, 0.3, 0.4, 0.05), M.gunmetal, transform(0, 0.15, z), {});
+    b.add(new THREE.TorusGeometry(1.36, 0.09, 10, 32, Math.PI * 0.5), M.paintYellow, transform(0, cy, z, 0, 0, Math.PI * 1.25), k);
+    for (const s of [-1, 1]) {
+      b.add(rounded(0.18, 1.2, 0.3, 0.04), M.paintYellow, transform(s * 1.05, 0.75, z, 0, 0, s * 0.35), k);
+      b.add(rounded(0.1, 0.3, 0.32, 0.04), M.rubber, transform(s * 0.92, cy - 0.95, z, 0, 0, s * 0.75), k);
+    }
+  }
+  kit.signs.plate(b, `RETTUNGSBOOT ${n}`, "10 Personen", transform(-1.265, cy + 0.15, -1.35, -Math.PI / 2), 1.2, "warn");
+}
+
+/** A mobile access platform with stairs, facing -Z (the side that goes against the craft). */
+function accessPlatform(c: Ctx, hgt: number): void {
+  const { b, M } = c;
+  const k = { collide: false, uv: "keep" } as const;
+  // chassis on four castors
+  b.add(rounded(2.2, 0.16, 1.8, 0.04), M.paintYellow, transform(0, 0.24, 0), {});
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      b.add(new THREE.CylinderGeometry(0.1, 0.1, 0.08, 16), M.rubber, transform(sx * 0.95, 0.1, sz * 0.75, 0, 0, Math.PI / 2), k);
+      b.rod(M.gunmetal, V(sx * 0.95, 0.16, sz * 0.75), V(sx * 0.95, 0.24, sz * 0.75), 0.04, { segments: 8 });
+    }
+  }
+  // posts, cross bracing, the deck with a kick plate and rails
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) b.rod(M.paintYellow, V(sx * 0.95, 0.32, sz * 0.75), V(sx * 0.95, hgt, sz * 0.75), 0.045, { segments: 10 });
+    b.rod(M.gunmetal, V(sx * 0.95, 0.35, -0.75), V(sx * 0.95, hgt - 0.05, 0.75), 0.02, { segments: 6 });
+    b.rod(M.gunmetal, V(sx * 0.95, 0.35, 0.75), V(sx * 0.95, hgt - 0.05, -0.75), 0.02, { segments: 6 });
+  }
+  b.add(rounded(2.1, 0.08, 1.7, 0.02), M.deck, transform(0, hgt, 0), { uv: "world" });
+  for (const sz of [-1, 1]) b.add(new THREE.BoxGeometry(2.1, 0.12, 0.02), M.paintYellow, transform(0, hgt + 0.1, sz * 0.85), k);
+  const top = hgt + 1.05;
+  for (const [a, bb] of [
+    [V(-1.0, top, 0.85), V(1.0, top, 0.85)],
+    [V(-1.0, top, -0.85), V(-1.0, top, 0.85)],
+    [V(-1.0, top, -0.85), V(-0.3, top, -0.85)],
+  ] as const) {
+    b.rod(M.chrome, a, bb, 0.025, { segments: 8 });
+    b.rod(M.chrome, a.clone().setY(hgt + 0.55), bb.clone().setY(hgt + 0.55), 0.015, { segments: 6 });
+  }
+  for (const p of [V(-1.0, 0, 0.85), V(1.0, 0, 0.85), V(-1.0, 0, -0.85), V(-0.3, 0, -0.85), V(-1.0, 0, 0)]) b.rod(M.chrome, V(p.x, hgt, p.z), V(p.x, top, p.z), 0.022, { segments: 8 });
+  // stairs down along +X
+  const steps = Math.round(hgt / 0.24);
+  const rise = hgt / steps;
+  for (let i = 0; i < steps - 1; i++) {
+    const x = 1.05 + (steps - 1 - i) * 0.27;
+    b.add(rounded(0.3, 0.05, 0.9, 0.012), M.gunmetal, transform(x, rise * (i + 1), 0.35), {});
+  }
+  const foot = V(1.05 + steps * 0.27, 0, 0);
+  for (const sz of [-0.12, 0.82]) {
+    b.rod(M.paintYellow, V(1.05, hgt, sz), V(foot.x, 0.05, sz), 0.04, { segments: 8 });
+    b.rod(M.chrome, V(1.05, hgt + 0.95, sz), V(foot.x, 0.95, sz), 0.022, { segments: 8 });
+    b.rod(M.chrome, V(foot.x, 0.05, sz), V(foot.x, 0.95, sz), 0.022, { segments: 8 });
+  }
+  b.add(new THREE.BoxGeometry(0.06, 0.06, 0.06), M.lightAmber, transform(-1.0, top + 0.05, 0.85), k);
+}
+
+/** A workbench against a wall, front to +Z, with a tool board and a vice. */
+function workbench(c: Ctx, w: number): void {
+  const { b, M } = c;
+  const k = { collide: false, uv: "keep" } as const;
+  b.add(rounded(w, 0.06, 0.8, 0.02), M.shell, transform(0, 0.9, 0), {});
+  for (const sx of [-1, 1]) b.add(rounded(0.06, 0.87, 0.7, 0.015), M.gunmetal, transform(sx * (w / 2 - 0.1), 0.435, 0), k);
+  b.add(rounded(w * 0.4, 0.6, 0.66, 0.02), M.gunmetal, transform(-w * 0.22, 0.52, 0.02), k);
+  for (let i = 0; i < 3; i++) {
+    b.add(rounded(w * 0.38, 0.17, 0.02, 0.008), M.shell, transform(-w * 0.22, 0.32 + i * 0.2, 0.35), k);
+    b.add(rounded(w * 0.12, 0.02, 0.02, 0.008), M.chrome, transform(-w * 0.22, 0.36 + i * 0.2, 0.37), k);
+  }
+  // tool board with tools in outline
+  b.add(rounded(w, 1.0, 0.04, 0.02), M.gunmetal, transform(0, 1.55, -0.38), k);
+  const tools: [number, number, number, number][] = [
+    [-0.7, 1.75, 0.05, 0.4],
+    [-0.55, 1.72, 0.04, 0.32],
+    [-0.42, 1.78, 0.06, 0.28],
+    [-0.15, 1.6, 0.3, 0.05],
+    [0.2, 1.75, 0.05, 0.36],
+    [0.32, 1.75, 0.05, 0.36],
+    [0.55, 1.5, 0.22, 0.18],
+  ];
+  for (const [x, y, tw, th] of tools) {
+    if (Math.abs(x) > w / 2 - 0.1) continue;
+    b.add(rounded(tw, th, 0.025, 0.01), x > 0.5 ? M.paintOrange : M.steel, transform(x, y, -0.35), k);
+  }
+  b.add(new THREE.BoxGeometry(w - 0.1, 0.02, 0.03), M.lightCool, transform(0, 2.04, -0.33), k);
+  // vice and a tablet on the bench
+  b.add(rounded(0.18, 0.14, 0.22, 0.02), M.paintRed, transform(w * 0.3, 1.0, 0.18), k);
+  b.add(rounded(0.3, 0.02, 0.22, 0.01), M.consoleTop, transform(0.05, 0.94, 0.12, 0.2), k);
+}
+
 // ---------------------------------------------------------------------------
 // Deck 2: hangar
 // ---------------------------------------------------------------------------
@@ -208,64 +356,131 @@ function deck2(s: Shell): void {
   shell(s, d, { floorMat: M.hangarDeck });
   const rf = radiusAt(y, LINING_R);
   const top = y + d.h;
+  const k = { collide: false, uv: "keep" } as const;
 
-  // roof frames: radial beams and two ring beams, with light bars between
+  // --- roof: twelve white I-beam girders from the shaft to the hull, two box ring girders,
+  // long light troughs between the girders
   for (let i = 0; i < 12; i++) {
     const a = i * 30 * DEG + 15 * DEG;
-    b.at(0, 0, 0, a, () => b.block(M.trim, 0.3, 0.5, 22.4, 0, top - 0.5, 2.6 + 11.2, 0, { collide: false }));
+    b.at(0, 0, 0, a, () => {
+      const len = 22.6;
+      const zc = 2.5 + len / 2;
+      b.block(M.shell, 0.42, 0.07, len, 0, top - 0.62, zc, 0, k);
+      b.block(M.shell, 0.08, 0.52, len, 0, top - 0.56, zc, 0, k);
+      b.block(M.shell, 0.42, 0.05, len, 0, top - 0.05, zc, 0, k);
+      // web stiffeners
+      for (let z = 4; z < 24.5; z += 2.2) b.block(M.shell, 0.34, 0.5, 0.04, 0, top - 0.56, z, 0, k);
+    });
   }
-  for (const r of [9, 17]) b.add(arcSlab(r - 0.15, r + 0.15, 0, TAU, top - 0.45, top, 72), M.trim, undefined, { collide: false, uv: "keep" });
+  for (const r of [9, 17]) {
+    b.add(arcSlab(r - 0.22, r + 0.22, 0, TAU, top - 0.7, top - 0.05, 96), M.gunmetal, undefined, k);
+    b.add(arcSlab(r - 0.04, r + 0.04, 0, TAU, top - 0.73, top - 0.7, 96), M.lightCool, undefined, k);
+  }
   for (let i = 0; i < 12; i++) {
     const a = i * 30;
-    const p = polar(13, a * DEG, top);
-    ceilingPanel(c, p.x, top, p.z, a * DEG, 1.0, 5.2, M.lightCool);
+    for (const [r, len] of [
+      [13, 5.6],
+      [21, 4.6],
+    ] as const) {
+      const p = polar(r, a * DEG, top);
+      b.at(p.x, top, p.z, a * DEG, () => {
+        b.block(M.gunmetal, 0.9, 0.12, len + 0.2, 0, -0.14, 0, 0, k);
+        b.block(M.lightCool, 0.7, 0.03, len, 0, -0.165, 0, 0, k);
+      });
+    }
   }
   for (let i = 0; i < 8; i++) lamp(s, d, 12.5, i * 45 + 22, { color: COOL, intensity: 90, distance: 26, drop: 1.0 });
 
-  // the Korvette's boat: a 14 m Space-Jet, on its pad
-  const jet = polar(10.9, 90 * DEG, y);
-  b.at(jet.x, y, jet.z, -90 * DEG, () => spaceJet(c, 14, { name: "K-21 / SJ" }));
-  floorRing(c, 7.7, y, 0.16, M.paintYellow);
-  b.at(jet.x, 0, jet.z, 0, () => {
-    b.add(arcSlab(7.5, 7.66, 0, TAU, y + 0.002, y + 0.014, 72), M.paintYellow, undefined, { collide: false });
-    b.add(arcSlab(0.9, 1.05, 0, TAU, y + 0.002, y + 0.014, 32), M.paintWhite, undefined, { collide: false });
-  });
-  // the hangar gate behind it: warning band on the deck, beacons, signs
-  b.add(arcSlab(rf - 1.6, rf - 0.6, 66 * DEG, 114 * DEG, y + 0.002, y + 0.014, 24), M.hazard, undefined, { collide: false });
-  for (const aDeg of [64, 116]) {
+  // --- the hull wall: ribs every 15°, light strips on every other one, a service main round the wall
+  const gate0 = 66;
+  const gate1 = 114;
+  for (let i = 0; i < 24; i++) {
+    const aDeg = i * 15 + 7.5;
+    if (aDeg > gate0 - 2 && aDeg < gate1 + 2) continue;
+    liningRib(c, aDeg * DEG, y, top - 0.1, 0.32, 0.36, M.gunmetal);
+    if (i % 2 === 0) liningRib(c, aDeg * DEG, y + 0.6, top - 0.8, 0.02, 0.08, M.lightCool, 0.32);
+  }
+  for (const [yy, pr, mat] of [
+    [y + 1.3, 0.12, M.steel],
+    [y + 1.62, 0.08, M.paintYellow],
+  ] as const) {
+    const r = radiusAt(yy, LINING_R) - 0.5;
+    arcPipe(c, r, yy, (gate1 + 3) * DEG, (gate0 - 3 + 360) * DEG, pr, mat);
+  }
+
+  // --- the hangar gate behind the jet: two dark armoured leaves in the hull, a frame with
+  // hazard-striped jambs, a header beam, the seam lit amber
+  const gateTop = y + 7.2;
+  const gate = sphereZone(LINING_R - 0.08, y - 0.05 - CY, gateTop - CY, true, gate0 * DEG, gate1 * DEG, 96, 10);
+  scaleUv(gate, 1 / 4);
+  b.add(gate, M.hullDark, transform(0, CY, 0), k);
+  for (const aDeg of [gate0, gate1]) {
+    liningRib(c, aDeg * DEG, y, gateTop + 0.4, 0.5, 0.7, M.gunmetal);
+    liningRib(c, (aDeg + (aDeg === gate0 ? 1.2 : -1.2)) * DEG, y, gateTop, 0.32, 0.36, M.hazard, 0.2);
+  }
+  {
+    const r = radiusAt(gateTop + 0.3, LINING_R);
+    b.add(arcSlab(r - 0.6, r, (gate0 - 1) * DEG, (gate1 + 1) * DEG, gateTop, gateTop + 0.7, 40), M.gunmetal, undefined, k);
+    b.add(arcSlab(r - 0.62, r - 0.6, (gate0 + 2) * DEG, (gate1 - 2) * DEG, gateTop + 0.2, gateTop + 0.3, 40), M.lightAmber, undefined, k);
+  }
+  liningRib(c, 90 * DEG, y + 0.05, gateTop, 0.05, 0.05, M.lightAmber, 0.06);
+  for (const f of [0.25, 0.5, 0.75]) {
+    const yy = y + (gateTop - y) * f;
+    const r = radiusAt(yy, LINING_R) - 0.1;
+    b.add(arcSlab(r - 0.05, r, (gate0 + 1) * DEG, (gate1 - 1) * DEG, yy - 0.06, yy + 0.06, 40), M.gunmetal, undefined, k);
+  }
+  b.add(arcSlab(rf - 1.6, rf - 0.6, gate0 * DEG, gate1 * DEG, y + 0.002, y + 0.014, 24), M.hazard, undefined, k);
+  for (const aDeg of [gate0 - 4, gate1 + 4]) {
     const p = polar(rf - 0.9, aDeg * DEG, y);
-    b.cyl(M.trim, 0.12, 0.16, 2.4, p.x, y, p.z, { segments: 10 });
-    b.cyl(M.lightAmber, 0.16, 0.16, 0.22, p.x, y + 2.4, p.z, { collide: false, segments: 12 });
+    b.cyl(M.gunmetal, 0.12, 0.16, 2.4, p.x, y, p.z, { segments: 16 });
+    b.cyl(M.lightAmber, 0.16, 0.16, 0.22, p.x, y + 2.4, p.z, { collide: false, segments: 16 });
+    b.cyl(M.gunmetal, 0.18, 0.18, 0.05, p.x, y + 2.62, p.z, { collide: false, segments: 16 });
     s.lights.push({ deck: 2, position: V(p.x * 0.96, y + 2.5, p.z * 0.96), color: 0xffa630, intensity: 10, distance: 8 });
   }
-  const gate = polar(rf - 1.75, 90 * DEG, y + 3.4);
-  kit.signs.plate(b, "HANGARTOR", "Beiboot · Space-Jet 14 m", transform(gate.x + 1.3, gate.y + 2.2, gate.z, -90 * DEG, 0.5), 3.4, "warn");
+  const gs = polar(radiusAt(gateTop + 1.3, LINING_R) - 0.3, 90 * DEG, gateTop + 1.3);
+  kit.signs.plate(b, "HANGARTOR", "Beiboot · Space-Jet 14 m", transform(gs.x, gs.y, gs.z, -90 * DEG, 0.45), 3.4, "warn");
 
-  // two of the four rescue boats, in their cradles
+  // --- the Korvette's boat: a 14 m Space-Jet on a turntable pad
+  const jet = polar(10.9, 90 * DEG, y);
+  const padY = y + 0.06;
+  b.at(jet.x, 0, jet.z, 0, () => {
+    b.cyl(M.hangarDeck, 7.4, 7.5, 0.06, 0, y, 0, { segments: 96, collide: false });
+    // the collider rises gently, so the pad's edge is no step to walk up
+    b.collider(new THREE.CylinderGeometry(7.3, 8.0, 0.06, 48), transform(0, y + 0.03, 0));
+    b.add(arcSlab(7.4, 7.52, 0, TAU, y, y + 0.065, 96), M.gunmetal, undefined, k);
+    b.add(arcSlab(7.7, 7.86, 0, TAU, y + 0.002, y + 0.014, 96), M.paintYellow, undefined, k);
+    for (let i = 0; i < 32; i++) {
+      const p = polar(7.3, (i * TAU) / 32, padY);
+      b.add(new THREE.BoxGeometry(0.18, 0.012, 0.06), M.lightCyan, transform(p.x, padY + 0.004, p.z, (i * TAU) / 32 + Math.PI / 2), k);
+    }
+    b.add(arcSlab(0.9, 1.05, 0, TAU, padY + 0.002, padY + 0.012, 32), M.paintWhite, undefined, k);
+    for (let i = 0; i < 4; i++) {
+      // hold-down clamps beside each foot
+      const p = polar(4.48, 45 * DEG + i * 90 * DEG, padY);
+      b.at(p.x, padY, p.z, 45 * DEG + i * 90 * DEG, () => {
+        for (const sx of [-1, 1]) b.add(rounded(0.16, 0.22, 0.5, 0.04), M.paintYellow, transform(sx * 0.72, 0.11, 0), k);
+        b.add(rounded(1.6, 0.05, 0.6, 0.02), M.gunmetal, transform(0, 0.025, 0), k);
+      });
+    }
+  });
+  b.at(jet.x, padY, jet.z, -90 * DEG, () => spaceJet(c, 14, { name: "K-21 / SJ" }));
+  // access platform at its flank
+  b.at(jet.x - 0.4, y, jet.z + 7.9, 0, () => accessPlatform(c, 2.4));
+
+  // --- two of the four rescue boats, in their cradles
   for (const [i, aDeg] of [322, 348].entries()) {
     const p = polar(14.6, aDeg * DEG, y);
-    b.at(p.x, y, p.z, aDeg * DEG + Math.PI / 2, () => {
-      b.add(new THREE.CapsuleGeometry(1.25, 4.2, 10, 24), M.paintWhite, transform(0, 1.75, 0, 0, Math.PI / 2), { uv: "keep" });
-      b.add(new THREE.CylinderGeometry(1.27, 1.27, 0.5, 24, 1, true), M.paintOrange, transform(0, 1.75, 0.8, 0, Math.PI / 2), { collide: false, uv: "keep" });
-      b.add(new THREE.CylinderGeometry(1.262, 1.262, 0.34, 24, 1, true, -0.5, 1.0), M.glassDark, transform(0, 1.75, 2.0, 0, Math.PI / 2), { collide: false, uv: "keep" });
-      b.add(new THREE.CylinderGeometry(0.55, 0.75, 0.5, 16), M.trim, transform(0, 1.75, -3.55, 0, Math.PI / 2), { collide: false, uv: "keep" });
-      b.add(new THREE.CylinderGeometry(0.5, 0.5, 0.05, 16), M.lightAmber, transform(0, 1.75, -3.81, 0, Math.PI / 2), { collide: false, uv: "keep" });
-      for (const z of [-1.6, 1.6]) {
-        b.block(M.strut, 2.6, 0.5, 0.35, 0, 0, z);
-        b.block(M.strut, 0.3, 0.9, 0.35, -1.05, 0.4, z, 0, { collide: false });
-        b.block(M.strut, 0.3, 0.9, 0.35, 1.05, 0.4, z, 0, { collide: false });
-      }
-      kit.signs.plate(b, `RETTUNGSBOOT ${i + 1}`, "10 Personen", transform(-1.27, 1.9, -0.6, -Math.PI / 2), 1.5, "warn");
-    });
+    b.at(p.x, y, p.z, aDeg * DEG + Math.PI / 2, () => rescueBoat(c, i + 1));
   }
 
-  // the Shift, parked ready to roll
+  // --- the Shift, parked ready to roll
   const sh = polar(11.5, 262 * DEG, y);
   b.at(sh.x, y, sh.z, 262 * DEG + Math.PI * 0.6, () => shift(c));
   floorStripe(c, polar(8.2, 246 * DEG, y), polar(15.2, 250 * DEG, y), 0.12);
   floorStripe(c, polar(8.2, 278 * DEG, y), polar(15.2, 274 * DEG, y), 0.12);
+  for (const aDeg of [253, 262, 271]) floorStripe(c, polar(15.2, (aDeg - 1.5) * DEG, y), polar(15.2, (aDeg + 1.5) * DEG, y), 0.12, M.paintWhite);
 
-  // store rooms under a mezzanine
+  // --- store rooms under a mezzanine
   const a0 = 150 * DEG;
   const a1 = 216 * DEG;
   const rIn = 11.4;
@@ -278,6 +493,7 @@ function deck2(s: Shell): void {
   radialWall(c, M.wall, a1, rIn, rf - 0.2, y, h);
   radialWall(c, M.wall, 183 * DEG, rIn, rf - 0.2, y, h);
   b.add(arcSlab(rIn - 0.4, rf + 0.3, a0 - 0.01, a1 + 0.01, y + h, y + h + 0.22, 28), M.hangarDeck, undefined, {});
+  b.add(arcSlab(rIn - 0.42, rIn - 0.38, a0, a1, y + h - 0.1, y + h + 0.22, 28), M.paintYellow, undefined, k);
   arcRailing(c, rIn - 0.3, a0, a1, y + h + 0.22);
   for (const [aDeg, v] of [
     [159, 0],
@@ -296,10 +512,33 @@ function deck2(s: Shell): void {
     s.lights.push({ deck: 2, position: V(p.x, y + h - 0.5, p.z), color: WARM, intensity: 14, distance: 8 });
   }
 
-  // loose cargo and service gear on the open deck
+  // --- workshop corner: benches, tool cabinets, a parts rack
+  for (const [aDeg, w] of [
+    [24, 2.4],
+    [36, 2.0],
+  ] as const) {
+    const p = polar(radiusAt(y + 1.5, LINING_R) - 0.85, aDeg * DEG, y);
+    b.at(p.x, y, p.z, aDeg * DEG + Math.PI, () => workbench(c, w));
+  }
+  for (const [aDeg, v] of [
+    [16, 0],
+    [44, 1],
+  ] as const) {
+    const p = polar(radiusAt(y + 1.5, LINING_R) - 0.7, aDeg * DEG, y);
+    cabinet(c, p.x, y, p.z, aDeg * DEG + Math.PI, 1.2, 2.0, 0.6, v);
+  }
+  {
+    const p = polar(15.9, 30 * DEG, y);
+    b.at(p.x, y, p.z, 30 * DEG + Math.PI, () => {
+      b.add(rounded(0.9, 0.9, 0.6, 0.04), M.paintRed, transform(0, 0.55, 0), {});
+      for (let i = 0; i < 4; i++) b.add(rounded(0.82, 0.16, 0.02, 0.01), M.paintRed, transform(0, 0.25 + i * 0.2, 0.31), k);
+      for (let i = 0; i < 4; i++) b.add(rounded(0.4, 0.02, 0.02, 0.008), M.chrome, transform(0, 0.3 + i * 0.2, 0.33), k);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.add(new THREE.CylinderGeometry(0.05, 0.05, 0.04, 12), M.rubber, transform(sx * 0.38, 0.05, sz * 0.24, 0, 0, Math.PI / 2), k);
+    });
+  }
+
+  // --- loose cargo and service gear on the open deck
   for (const [aDeg, r, n] of [
-    [22, 13.5, 3],
-    [40, 16, 2],
     [232, 16.3, 2],
     [298, 16.5, 2],
   ] as const) {
@@ -309,11 +548,18 @@ function deck2(s: Shell): void {
   // fuel cart beside the jet
   const cart = polar(6.2, 48 * DEG, y);
   b.at(cart.x, y, cart.z, 20 * DEG, () => {
-    b.block(M.paintOrange, 1.1, 0.25, 2.0, 0, 0.3, 0);
-    b.add(new THREE.CapsuleGeometry(0.42, 1.0, 8, 16), M.steel, transform(0, 0.98, 0, 0, Math.PI / 2), { uv: "keep" });
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.add(new THREE.CylinderGeometry(0.2, 0.2, 0.14, 12), M.rubber, transform(sx * 0.55, 0.2, sz * 0.7, 0, 0, Math.PI / 2), { collide: false, uv: "keep" });
+    b.add(rounded(1.1, 0.3, 2.1, 0.06), M.paintOrange, transform(0, 0.42, 0));
+    b.add(rounded(1.0, 0.5, 0.45, 0.06), M.paintOrange, transform(0, 0.8, -0.8), k);
+    b.add(rounded(0.6, 0.04, 0.3, 0.02), M.consoleTop, transform(0, 1.06, -0.8, 0, -0.3), k);
+    b.add(new THREE.CapsuleGeometry(0.4, 0.9, 10, 24), M.paintWhite, transform(0, 1.0, 0.3, 0, Math.PI / 2), { uv: "keep" });
+    for (const z of [-0.05, 0.65]) b.add(new THREE.TorusGeometry(0.405, 0.025, 8, 24), M.gunmetal, transform(0, 1.0, z), k);
+    b.add(new THREE.CylinderGeometry(0.22, 0.22, 0.16, 20), M.paintYellow, transform(0.58, 0.75, 0.3, 0, 0, Math.PI / 2), k);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      b.add(new THREE.CylinderGeometry(0.2, 0.2, 0.14, 20), M.rubber, transform(sx * 0.55, 0.2, sz * 0.7, 0, 0, Math.PI / 2), k);
+      b.add(new THREE.CylinderGeometry(0.1, 0.1, 0.15, 14), M.chrome, transform(sx * 0.555, 0.2, sz * 0.7, 0, 0, Math.PI / 2), k);
+    }
   });
-  pipe(c, [V(cart.x + 0.3, y + 0.9, cart.z + 0.8), V(cart.x + 1.4, y + 0.3, cart.z + 1.6), V(jet.x - 4.2, y + 0.2, jet.z + 2.6)], 0.045, M.rubber);
+  pipe(c, [V(cart.x + 0.3, y + 0.78, cart.z + 0.8), V(cart.x + 1.4, y + 0.3, cart.z + 1.6), V(jet.x - 4.2, y + 0.2, jet.z + 2.6)], 0.045, M.rubber);
   // hangar control desk by the shaft
   const desk = polar(4.6, 315 * DEG, y);
   console_(c, desk.x, y, desk.z, 315 * DEG, { w: 1.8, variant: 2, tall: true });
@@ -970,6 +1216,102 @@ function deck4(s: Shell): { panorama: PanoramaSlot; holo: THREE.Object3D } {
   return { panorama, holo };
 }
 
+/**
+ * One crew cabin for two, in the frame of its centre line (+Z out from the door at r 10.75 to
+ * the outer wall at 17.2; the side walls lie at ±half from that line): a hygiene cell and a
+ * wardrobe by the door, two built-in berths along the side walls, a desk under a window
+ * screen at the outer wall.
+ */
+function cabin(c: Ctx, y: number, h: number, half: number, n: number): void {
+  const { b, M, kit } = c;
+  const k = { collide: false, uv: "keep" } as const;
+  /** Runs fn in a frame standing against a side wall (side -1 or 1) at radius r, +Z along the wall outward, +X into the room. */
+  const onWall = (side: number, r: number, off: number, fn: () => void) => {
+    const th = side * half;
+    const p = polar(r, th, y);
+    const nx = -side * Math.cos(th);
+    const nz = side * Math.sin(th);
+    b.at(p.x + nx * (0.1 + off), y, p.z + nz * (0.1 + off), th, () => {
+      if (side > 0) b.push(new THREE.Matrix4().makeScale(-1, 1, 1));
+      fn();
+      if (side > 0) b.pop();
+    });
+  };
+  // hygiene cell by the door (left)
+  onWall(-1, 11.95, 0.55, () => {
+    b.add(rounded(1.1, 2.5, 1.7, 0.06), M.shell, transform(0, 1.25, 0), { uv: "keep" });
+    b.add(rounded(0.03, 2.05, 0.72, 0.03), M.gunmetal, transform(0.55, 1.05, 0.2), k);
+    b.add(rounded(0.035, 1.95, 0.64, 0.03), M.shell, transform(0.555, 1.05, 0.2), k);
+    b.add(new THREE.BoxGeometry(0.01, 0.006, 0.08), M.lightCyan, transform(0.575, 1.55, 0.44), k);
+    b.add(new THREE.BoxGeometry(0.02, 0.03, 1.5), M.lightWarm, transform(0.56, 2.42, 0), k);
+  });
+  // wardrobe by the door (right): three doors, grips, a light line at the plinth
+  onWall(1, 11.95, 0.3, () => {
+    b.add(rounded(0.6, 2.4, 1.6, 0.03), M.gunmetal, transform(0, 1.2, 0), { uv: "keep" });
+    for (let j = 0; j < 3; j++) {
+      const z = -0.53 + j * 0.53;
+      b.add(rounded(0.03, 2.2, 0.51, 0.015), M.shell, transform(0.3, 1.2, z), k);
+      b.add(rounded(0.02, 0.36, 0.025, 0.01), M.gunmetal, transform(0.32, 1.15, z + (j === 1 ? -0.2 : 0.2)), k);
+    }
+    b.add(new THREE.BoxGeometry(0.01, 0.01, 1.5), M.lightWarm, transform(0.31, 0.06, 0), k);
+  });
+  // two berths along the side walls, each with a headboard, reading light and a shelf over it
+  for (const side of [-1, 1]) {
+    onWall(side, 15.0, 0.5, () => {
+      b.add(rounded(0.96, 0.42, 2.06, 0.05), M.shell, transform(0, 0.25, 0), { uv: "keep" });
+      b.add(rounded(0.96, 0.06, 2.0, 0.02), M.gunmetal, transform(0, 0.03, 0), k);
+      for (const z of [-0.5, 0.5]) b.add(rounded(0.02, 0.22, 0.9, 0.01), M.gunmetal, transform(0.48, 0.24, z), k);
+      b.add(rounded(0.88, 0.17, 1.96, 0.07), M.fabric, transform(0, 0.54, 0), k);
+      b.add(rounded(0.9, 0.06, 1.2, 0.03), M.fabricBlue, transform(0, 0.63, 0.36), k);
+      b.add(rounded(0.9, 0.08, 0.12, 0.04), M.fabricBlue, transform(0, 0.64, -0.22), k);
+      b.add(rounded(0.58, 0.12, 0.36, 0.06), M.paintWhite, transform(0.02, 0.68, -0.76), k);
+      b.add(rounded(0.92, 0.66, 0.08, 0.04), M.cushion, transform(0, 0.75, -1.03), k);
+      b.add(rounded(0.06, 0.6, 1.9, 0.03), M.cushion, transform(-0.45, 0.95, 0), k);
+      // shelf with a reading light under it, books and a speaker on it
+      b.add(rounded(0.3, 0.04, 1.7, 0.015), M.shell, transform(-0.33, 1.62, 0.05), { uv: "keep" });
+      b.add(new THREE.BoxGeometry(0.12, 0.01, 1.4), M.lightWarm, transform(-0.33, 1.595, 0.05), k);
+      const cols = [M.paintRed, M.fabricBlue, M.paintOrange, M.gunmetal, M.paintWhite, M.fabricBlue];
+      for (let j = 0; j < 6; j++) {
+        const hb = 0.18 + ((j * 37 + n * 11) % 7) * 0.012;
+        b.add(new THREE.BoxGeometry(0.16, hb, 0.035), cols[(j + n) % cols.length]!, transform(-0.35, 1.64 + hb / 2, -0.5 + j * 0.045), k);
+      }
+      b.add(rounded(0.14, 0.14, 0.14, 0.05), M.gunmetal, transform(-0.35, 1.71, 0.45), k);
+      b.cyl(M.lightCyan, 0.025, 0.025, 0.01, -0.278, 1.68, 0.45, { collide: false, segments: 10 });
+    });
+  }
+  // desk under a window screen at the outer wall, a chair, a plant
+  b.at(0, y, 16.62, 0, () => {
+    b.add(rounded(1.5, 0.05, 0.62, 0.02), M.shell, transform(0, 0.75, 0), { uv: "keep" });
+    b.add(rounded(0.44, 0.72, 0.58, 0.02), M.gunmetal, transform(0.5, 0.36, 0), k);
+    for (let j = 0; j < 3; j++) b.add(rounded(0.4, 0.2, 0.02, 0.008), M.shell, transform(0.5, 0.15 + j * 0.23, 0.3), k);
+    b.add(rounded(0.05, 0.72, 0.5, 0.015), M.gunmetal, transform(-0.7, 0.36, 0), k);
+    // a tablet, a cup and a photo frame
+    b.add(rounded(0.28, 0.012, 0.2, 0.01), M.consoleTop, transform(-0.15, 0.782, -0.05, 0.25), k);
+    b.cyl(M.paintWhite, 0.04, 0.035, 0.1, 0.25, 0.775, -0.12, { collide: false, segments: 14 });
+    const pf = transform(-0.5, 0.86, -0.18, 0.3, -0.2);
+    b.add(rounded(0.18, 0.14, 0.015, 0.006), M.gunmetal, pf, k);
+    kit.screens.quad(b, 0.15, 0.11, pf.clone().multiply(transform(0, 0, 0.008)), 12 + (n % 2) * 8);
+  });
+  const ws = 1.5;
+  b.add(rounded(ws + 0.1, 0.95, 0.05, 0.03), M.gunmetal, transform(0, y + 1.75, 17.02), k);
+  kit.screens.quad(b, ws, 0.85, transform(0, y + 1.75, 16.99, Math.PI), n % 2 === 0 ? 4 : 20);
+  b.add(new THREE.BoxGeometry(ws + 0.1, 0.02, 0.06), M.lightWarm, transform(0, y + 2.26, 16.98), k);
+  seat(c, 0.05, y, 15.9, 0);
+  {
+    const p = V(-(16.6 * Math.tan(half)) + 0.45, y, 16.7);
+    b.cyl(M.shell, 0.17, 0.13, 0.42, p.x, y, p.z, { collide: false, segments: 20 });
+    for (let j = 0; j < 7; j++) {
+      const a = j * 2.4;
+      const r = j === 0 ? 0 : 0.12;
+      b.sphere(M.leaf, 0.13 - j * 0.006, p.x + Math.sin(a) * r, y + 0.55 + (j % 3) * 0.1, p.z + Math.cos(a) * r, { collide: false, segments: 12, scale: [1, 1.2, 1] });
+    }
+  }
+  // a rug, a light strip down the ceiling
+  b.add(rounded(1.6, 0.014, 2.0, 0.006), M.fabricBlue, transform(0, y + 0.007, 14.6), k);
+  b.add(rounded(1.5, 0.016, 1.9, 0.006), M.fabric, transform(0, y + 0.009, 14.6), k);
+  ceilingPanel(c, 0, y + h, 14.0, 0, 0.22, 4.2);
+}
+
 // ---------------------------------------------------------------------------
 // Deck 5: fire control, mess, transmitter hall, cabins
 // ---------------------------------------------------------------------------
@@ -1040,7 +1382,18 @@ function deck5(s: Shell): { field: THREE.Mesh } {
       [0.5, -0.75],
     ] as const) {
       const sa = aDeg * DEG;
-      stool(c, p.x + dx * Math.cos(sa) + dz * Math.sin(sa), y, p.z - dx * Math.sin(sa) + dz * Math.cos(sa));
+      seat(c, p.x + dx * Math.cos(sa) + dz * Math.sin(sa), y, p.z - dx * Math.sin(sa) + dz * Math.cos(sa), dz > 0 ? sa + Math.PI : sa);
+    }
+    // trays and cups laid at the places
+    for (const [dx, dz] of [
+      [-0.38, 0.25],
+      [0.38, -0.25],
+    ] as const) {
+      const sa = aDeg * DEG;
+      const tx = p.x + dx * Math.cos(sa) + dz * Math.sin(sa);
+      const tz = p.z - dx * Math.sin(sa) + dz * Math.cos(sa);
+      b.add(rounded(0.42, 0.02, 0.3, 0.01), M.gunmetal, transform(tx, y + 0.76, tz, sa), { collide: false, uv: "keep" });
+      b.cyl(M.paintWhite, 0.04, 0.035, 0.09, tx + 0.12 * Math.cos(sa), y + 0.77, tz - 0.12 * Math.sin(sa), { collide: false, segments: 14 });
     }
     b.block(M.lightWarm, 0.12, 0.03, 0.12, p.x, y + 0.75, p.z, aDeg * DEG, { collide: false, uv: "keep" });
   }
@@ -1050,7 +1403,12 @@ function deck5(s: Shell): { field: THREE.Mesh } {
   for (let i = 0; i < 6; i++) {
     const aDeg = -25 + i * 10;
     const p = polar(messOut - 0.45, aDeg * DEG, y + 1.0);
-    b.block(M.steel, 0.9, 1.3, 0.5, p.x, p.y, p.z, aDeg * DEG, { collide: false });
+    b.at(p.x, p.y, p.z, aDeg * DEG, () => {
+      const k = { collide: false, uv: "keep" } as const;
+      b.add(rounded(0.9, 1.3, 0.5, 0.06), M.shell, transform(0, 0.65, 0), k);
+      b.add(rounded(0.6, 0.42, 0.06, 0.04), M.gunmetal, transform(0, 0.38, -0.23), k);
+      b.add(new THREE.BoxGeometry(0.5, 0.01, 0.3), M.lightWarm, transform(0, 0.58, -0.12), k);
+    });
     const q = polar(messOut - 0.71, aDeg * DEG, y + 1.75);
     kit.screens.quad(b, 0.5, 0.3, transform(q.x, q.y, q.z, aDeg * DEG + Math.PI), 2 + i);
     b.block(i % 2 ? M.lightGreen : M.lightAmber, 0.5, 0.05, 0.02, ...polar(messOut - 0.71, aDeg * DEG, y + 1.42).toArray(), aDeg * DEG, { collide: false, uv: "keep" });
@@ -1126,20 +1484,8 @@ function deck5(s: Shell): { field: THREE.Mesh } {
   for (let i = 0; i <= cabins; i++) radialWall(c, M.wall, (cab0 + cabSpan * i) * DEG, cOut + 0.12, cabOut + 0.12, y, h, 0.2);
   for (let i = 0; i < cabins; i++) {
     const mid = (cab0 + cabSpan * (i + 0.5)) * DEG;
-    b.at(0, 0, 0, mid, () => {
-      // local frame: +Z runs out from the door, x across the cabin
-      bunk(c, -1.05, y, 14.9, Math.PI / 2);
-      locker(c, 1.25, y, 16.6, Math.PI, 0.6);
-      locker(c, 0.6, y, 16.6, Math.PI, 0.6);
-      b.block(M.tableTop, 0.6, 0.05, 1.3, 1.55, y + 0.74, 13.4, 0, {});
-      b.block(M.consoleBody, 0.56, 0.74, 0.3, 1.55, y, 13.9, 0, { collide: false });
-      kit.screens.quad(b, 0.7, 0.45, transform(1.82, y + 1.45, 13.4, -Math.PI / 2 - 0.02), i * 2 + 1);
-      stool(c, 0.95, y, 13.3);
-      ceilingPanel(c, 0.3, y + h, 14.2, 0, 0.4, 1.6);
-      // a strip of carpet, so cabins do not look like corridors
-      b.block(M.fabricBlue, 1.2, 0.012, 2.4, 0.35, y + 0.006, 13.6, 0, { collide: false, uv: "keep" });
-    });
-    const lp = polar(14, (cab0 + cabSpan * (i + 0.5)) * DEG, 0);
+    b.at(0, 0, 0, mid, () => cabin(c, y, h, (cabSpan / 2) * DEG, i));
+    const lp = polar(14, mid, 0);
     s.lights.push({ deck: 5, position: V(lp.x, y + h - 0.6, lp.z), color: WARM, intensity: 9, distance: 6.5 });
   }
   return { field };
@@ -1244,12 +1590,25 @@ function deck6(s: Shell): void {
   for (const [i, aDeg] of [0, 90, 180, 270].entries()) {
     const p = polar(13.5, aDeg * DEG, y);
     b.at(p.x, y, p.z, aDeg * DEG, () => {
-      b.block(M.consoleBody, 3.4, 2.4, 2.2, 0, 0, 0);
-      b.block(M.trim, 3.5, 0.14, 2.3, 0, 2.4, 0, 0, { collide: false });
-      for (let k = 0; k < 4; k++) b.block(k % 2 ? M.lightAmber : M.lightCyan, 2.6, 0.07, 0.02, 0, 0.6 + k * 0.45, -1.11, 0, { collide: false, uv: "keep" });
-      b.cyl(M.copper, 0.3, 0.3, 0.5, -1.0, 2.4, 0, { collide: false, segments: 12 });
-      b.cyl(M.copper, 0.3, 0.3, 0.5, 1.0, 2.4, 0, { collide: false, segments: 12 });
-      kit.signs.plate(b, `UMFORMER ${i + 1}`, "Energieversorgung Polgeschütz", transform(0, 1.95, -1.115, Math.PI), 1.7, "warn");
+      const k = { collide: false, uv: "keep" } as const;
+      // housing: a rounded white shell on a dark plinth, cooling fins down both sides
+      b.add(rounded(3.4, 0.16, 2.2, 0.04), M.gunmetal, transform(0, 0.08, 0));
+      b.add(rounded(3.3, 2.2, 2.1, 0.12), M.shell, transform(0, 1.26, 0), { uv: "keep" });
+      for (const sx of [-1, 1]) for (let f = 0; f < 9; f++) b.add(rounded(0.08, 1.7, 0.05, 0.02), M.gunmetal, transform(sx * 1.66, 1.2, -0.8 + f * 0.2), k);
+      // front: a dark service panel with two doors, vents and a status column
+      b.add(rounded(2.9, 1.55, 0.04, 0.03), M.gunmetal, transform(0, 1.05, -1.06), k);
+      for (const sx of [-1, 1]) {
+        b.add(rounded(1.38, 1.45, 0.03, 0.02), M.consoleBody, transform(sx * 0.72, 1.05, -1.085), k);
+        for (let v = 0; v < 5; v++) b.add(new THREE.BoxGeometry(0.9, 0.015, 0.01), M.rubber, transform(sx * 0.72, 0.5 + v * 0.06, -1.103), k);
+        b.add(rounded(0.03, 0.4, 0.03, 0.01), M.chrome, transform(sx * 0.1, 1.05, -1.11), k);
+      }
+      for (let j = 0; j < 4; j++) b.add(new THREE.BoxGeometry(0.16, 0.035, 0.01), j % 2 ? M.lightAmber : M.lightCyan, transform(1.25, 1.4 + j * 0.07, -1.103), k);
+      // bus terminals: copper studs on insulator stacks
+      for (const sx of [-1, 1]) {
+        for (let r = 0; r < 3; r++) b.cyl(M.paintWhite, 0.22 - r * 0.02, 0.24 - r * 0.02, 0.09, sx * 1.0, 2.36 + r * 0.1, 0, { collide: false, segments: 20 });
+        b.cyl(M.copper, 0.16, 0.16, 0.25, sx * 1.0, 2.66, 0, { collide: false, segments: 16 });
+      }
+      kit.signs.plate(b, `UMFORMER ${i + 1}`, "Energieversorgung Polgeschütz", transform(0, 2.05, -1.065, Math.PI), 1.7, "warn");
     });
     pipe(c, [polar(13.5, aDeg * DEG, y + 2.9).add(V(0, 0, 0)), polar(13.5, aDeg * DEG, y + 4.4), polar(2.4, aDeg * DEG, cap + 1.3)], 0.2, M.copper);
   }

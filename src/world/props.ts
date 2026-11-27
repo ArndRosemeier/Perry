@@ -104,23 +104,29 @@ export function seat(c: Ctx, x: number, y: number, z: number, ry: number, o: { c
   });
 }
 
-/** A cargo container. */
+/** A cargo container: ribbed sides in a frame, cast corner fittings, a door end with locking bars. */
 export function crate(c: Ctx, x: number, y: number, z: number, ry: number, sx: number, sy: number, sz: number, mat?: THREE.Material): void {
   const { b, M } = c;
   const m = mat ?? M.crate;
+  const k = { collide: false, uv: "keep" } as const;
   b.at(x, y, z, ry, () => {
-    b.block(m, sx, sy, sz, 0, 0, 0);
-    const e = 0.07;
-    for (const dx of [-1, 1]) {
-      for (const dz of [-1, 1]) {
-        b.block(M.trim, e, sy + 0.02, e, (dx * (sx - e + 0.02)) / 2, 0, (dz * (sz - e + 0.02)) / 2, 0, { collide: false });
-      }
-    }
+    b.block(m, sx - 0.04, sy - 0.04, sz - 0.04, 0, 0.02, 0);
+    const e = 0.06;
+    const hx = (sx - e) / 2;
+    const hz = (sz - e) / 2;
+    for (const dx of [-1, 1]) for (const dz of [-1, 1]) b.block(M.gunmetal, e, sy, e, dx * hx, 0, dz * hz, 0, k);
     for (const yy of [0, sy - e]) {
-      b.block(M.trim, sx + 0.03, e, e, 0, yy, (sz - e + 0.02) / 2, 0, { collide: false });
-      b.block(M.trim, sx + 0.03, e, e, 0, yy, -(sz - e + 0.02) / 2, 0, { collide: false });
-      b.block(M.trim, e, e, sz + 0.03, (sx - e + 0.02) / 2, yy, 0, 0, { collide: false });
-      b.block(M.trim, e, e, sz + 0.03, -(sx - e + 0.02) / 2, yy, 0, 0, { collide: false });
+      for (const dz of [-1, 1]) b.block(M.gunmetal, sx - 2 * e, e, e, 0, yy, dz * hz, 0, k);
+      for (const dx of [-1, 1]) b.block(M.gunmetal, e, e, sz - 2 * e, dx * hx, yy, 0, 0, k);
+      // corner castings
+      for (const dx of [-1, 1]) for (const dz of [-1, 1]) b.add(rounded(0.1, 0.09, 0.1, 0.012), M.trim, transform(dx * (sx / 2 - 0.045), yy + e / 2, dz * (sz / 2 - 0.045)), k);
+    }
+    // door end (+X): two leaves, four locking bars with handles
+    b.add(new THREE.BoxGeometry(0.008, sy - 2 * e, 0.012), M.gunmetal, transform(sx / 2 - 0.016, sy / 2, 0), k);
+    for (const f of [-0.36, -0.14, 0.14, 0.36]) {
+      const bz = f * (sz - 2 * e);
+      b.add(new THREE.CylinderGeometry(0.012, 0.012, sy - 2 * e - 0.04, 6), M.steel, transform(sx / 2 - 0.004, sy / 2, bz), k);
+      b.add(new THREE.BoxGeometry(0.02, 0.025, 0.12), M.steel, transform(sx / 2 + 0.002, sy * 0.45, bz + (f < 0 ? 0.05 : -0.05)), k);
     }
   });
 }
