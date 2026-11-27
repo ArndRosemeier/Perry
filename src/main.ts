@@ -42,7 +42,7 @@ async function packUrl(): Promise<string> {
 async function start(): Promise<void> {
   hud.progress(0.05, "Starting the renderer");
   await nextFrame();
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance", preserveDrawingBuffer: params.has("shots") });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance", preserveDrawingBuffer: params.has("shots"), reversedDepthBuffer: params.get("depth") !== "standard" });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, low ? 1 : 2));
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   renderer.shadowMap.enabled = true;
@@ -134,7 +134,10 @@ async function start(): Promise<void> {
 
   // post-processing: bloom for lamps and screens, then tone mapping
   const size = renderer.getDrawingBufferSize(new THREE.Vector2());
-  const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: low ? 0 : 4 }));
+  // Reversed, floating-point depth: the view runs from a console 20 cm away to towers 2.5 km off,
+  // and an ordinary 24-bit depth buffer makes distant facades and ground markings flicker.
+  const target = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: low ? 0 : 4, stencilBuffer: false, depthTexture: new THREE.DepthTexture(size.x, size.y, params.get("depth") === "standard" ? THREE.UnsignedIntType : THREE.FloatType) });
+  const composer = new EffectComposer(renderer, target);
   composer.addPass(new RenderPass(scene, camera));
   const bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.3, 0.5, 1.2);
   if (!low) composer.addPass(bloom);

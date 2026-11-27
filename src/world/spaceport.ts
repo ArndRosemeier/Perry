@@ -41,6 +41,119 @@ function paintedText(text: string, sub: string, w: number, h: number, fg: string
   );
 }
 
+/** The emblem of Terrania: a globe in a ring, drawn into a canvas at (cx, cy) with radius r. */
+function drawGlobe(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, fg: string, bg: string): void {
+  ctx.fillStyle = bg;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, TAU);
+  ctx.fill();
+  ctx.strokeStyle = fg;
+  ctx.lineWidth = r * 0.07;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 0.86, 0, TAU);
+  ctx.stroke();
+  ctx.lineWidth = r * 0.045;
+  for (const f of [-0.5, 0, 0.5]) {
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, r * 0.86 * Math.sqrt(1 - f * f) * 0.999, r * 0.86, 0, 0, TAU);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx - r * 0.86 * Math.sqrt(1 - f * f), cy + f * r * 0.86);
+    ctx.lineTo(cx + r * 0.86 * Math.sqrt(1 - f * f), cy + f * r * 0.86);
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, r * 0.4, r * 0.86, 0, 0, TAU);
+  ctx.stroke();
+}
+
+/** A banner: the emblem and lines of text, white on Terran blue or the other way round. */
+function banner(lines: string[], w: number, h: number, dark: boolean): THREE.CanvasTexture {
+  return texture(
+    canvas(w, h, (ctx) => {
+      const fg = dark ? "#ffffff" : "#1d4f8f";
+      const bg = dark ? "#1d4f8f" : "#f4f6f8";
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
+      // tall banners stack emblem over text; only wide ones (more than 2.5 : 1) put them side by side
+      const vertical = w < h * 2.5;
+      const r = Math.min(w, h) * 0.3;
+      const cx = vertical ? w / 2 : r * 1.5;
+      const cy = vertical ? r * 1.5 : h / 2;
+      drawGlobe(ctx, cx, cy, r, fg, dark ? "#2b66b0" : "#ffffff");
+      ctx.fillStyle = fg;
+      ctx.textAlign = vertical ? "center" : "left";
+      ctx.textBaseline = "middle";
+      const x0 = vertical ? w / 2 : r * 3.1;
+      const avail = vertical ? w * 0.86 : w - x0 - r * 0.5;
+      lines.forEach((line, i) => {
+        let size = (vertical ? Math.min(w, h) * 0.16 : h * 0.24) * (i === 0 ? 1 : 0.62);
+        ctx.font = `700 ${size}px "Helvetica Neue", Arial, sans-serif`;
+        while (ctx.measureText(line).width > avail && size > 6) {
+          size *= 0.94;
+          ctx.font = `700 ${size}px "Helvetica Neue", Arial, sans-serif`;
+        }
+        const y = vertical ? r * 3.4 + i * Math.min(w, h) * 0.2 : h / 2 + (i - (lines.length - 1) / 2) * h * 0.27;
+        ctx.fillText(line, x0, y);
+      });
+      // an orange keyline, as on the port's vehicles
+      ctx.fillStyle = "#e07a1f";
+      if (vertical) ctx.fillRect(0, h - w * 0.06, w, w * 0.025);
+      else ctx.fillRect(0, h - h * 0.08, w, h * 0.03);
+    }),
+    { repeat: false },
+  );
+}
+
+/** Office facades: white frames, blue-grey glazing, a few warm lit windows. Map and emissive map. */
+function facade(seed: number): { map: THREE.CanvasTexture; emissiveMap: THREE.CanvasTexture } {
+  const W = 512;
+  const H = 512;
+  const cols = 8;
+  const rows = 4;
+  const rng = new Rng(seed);
+  const lit: boolean[] = [];
+  for (let i = 0; i < cols * rows; i++) lit.push(rng.chance(0.12));
+  const draw = (emit: boolean) =>
+    canvas(W, H, (ctx) => {
+      ctx.fillStyle = emit ? "#000000" : "#e9ecef";
+      ctx.fillRect(0, 0, W, H);
+      const cw = W / cols;
+      const ch = H / rows;
+      for (let j = 0; j < rows; j++) {
+        for (let i = 0; i < cols; i++) {
+          const x = i * cw + cw * 0.08;
+          const y = j * ch + ch * 0.22;
+          const w = cw * 0.84;
+          const h = ch * 0.62;
+          if (emit) {
+            if (lit[j * cols + i]) {
+              ctx.fillStyle = rng.chance(0.5) ? "#ffd9a0" : "#fff1d6";
+              ctx.fillRect(x, y, w, h);
+            }
+            continue;
+          }
+          const g = ctx.createLinearGradient(0, y, 0, y + h);
+          g.addColorStop(0, "#7d97ad");
+          g.addColorStop(0.5, "#3b5268");
+          g.addColorStop(1, "#2a3a4b");
+          ctx.fillStyle = lit[j * cols + i] ? "#c9b89a" : g;
+          ctx.fillRect(x, y, w, h);
+          ctx.fillStyle = "rgba(255,255,255,0.12)";
+          ctx.fillRect(x, y, w, h * 0.12);
+          ctx.fillStyle = "#d4d9de";
+          ctx.fillRect(x + w / 2 - 1, y, 2, h);
+        }
+        // floor slab line
+        if (!emit) {
+          ctx.fillStyle = "#c9ced3";
+          ctx.fillRect(0, j * ch + ch * 0.9, W, ch * 0.06);
+        }
+      }
+    });
+  return { map: texture(draw(false)), emissiveMap: texture(draw(true)) };
+}
+
 /** The apron: the ground, its painted lines and the Korvette's landing field. */
 function apron(c: Ctx): void {
   const { b, M } = c;
@@ -137,10 +250,14 @@ function terminal(c: Ctx): void {
     };
     // five floors: white bands with dark glazing between, stepping back as they rise
     const floors = 5;
+    const glaze = facade(71);
+    const glazing = new THREE.MeshStandardMaterial({ name: "terminalGlass", map: glaze.map, emissiveMap: glaze.emissiveMap, emissive: "#ffd7a0", emissiveIntensity: 0.5, roughness: 0.3, metalness: 0.25 });
+    const blue = new THREE.MeshStandardMaterial({ name: "terranBlue", color: "#245ea8", roughness: 0.4, metalness: 0.2 });
     for (let f = 0; f < floors; f++) {
       const y = f * 6.5;
       const step = f * 2.4;
-      piece(rIn + step + 0.6, rOut - step * 0.4, y + 1.4, y + 5.3, M.glassDark, f === 0);
+      piece(rIn + step + 0.6, rOut - step * 0.4, y + 1.4, y + 5.3, f === 0 ? M.glassDark : glazing, f === 0);
+      if (f > 0) piece(rIn + step - 0.05, rIn + step + 0.62, y + 5.15, y + 5.3, f % 2 ? blue : M.paintOrange, false);
       piece(rIn + step, rOut - step * 0.4 + 0.5, y + 5.3, y + 7.9, M.white, false);
       piece(rIn + step - 1.4, rIn + step + 0.2, y + 6.4, y + 6.9, M.white, false);
     }
@@ -179,10 +296,10 @@ function terminal(c: Ctx): void {
   // the terminal's name over the gate, and the departure board beside the walk
   const ga = Math.asin(START.x / rIn);
   const name = new THREE.Mesh(
-    new THREE.PlaneGeometry(40, 5),
-    new THREE.MeshStandardMaterial({ map: paintedText("TERRANIA  RAUMHAFEN", "", 2048, 256, "#27425f", null), transparent: true, roughness: 0.5, depthWrite: false }),
+    new THREE.PlaneGeometry(36, 9),
+    new THREE.MeshStandardMaterial({ map: banner(["TERRANIA", "WELTRAUMHAFEN SOL"], 2048, 512, false), roughness: 0.5 }),
   );
-  name.position.copy(polar(rIn - 1.5, ga, 14.5));
+  name.position.copy(polar(rIn - 1.6, ga, 15.5));
   name.rotation.y = ga + Math.PI;
   name.renderOrder = 3;
   b.extra(name);
@@ -196,31 +313,63 @@ function terminal(c: Ctx): void {
   });
 }
 
-/** White towers of the city: a few near ones with character, many far ones as a skyline. */
+/** The city: white towers with glazed office floors, Terran-blue bands, banners and beacons. */
 function city(c: Ctx, rng: Rng): void {
   const { b, M } = c;
-  const tower = (x: number, z: number, w: number, h: number, kind: number) => {
+  const facades = [0, 1, 2].map((i) => {
+    const f = facade(90 + i);
+    const m = new THREE.MeshStandardMaterial({ name: `facade${i}`, map: f.map, emissiveMap: f.emissiveMap, emissive: "#ffd7a0", emissiveIntensity: 0.55, roughness: 0.35, metalness: 0.2 });
+    m.userData.uvScale = 14;
+    return m;
+  });
+  const blue = new THREE.MeshStandardMaterial({ name: "terranBlue", color: "#245ea8", roughness: 0.4, metalness: 0.2 });
+  const orange = new THREE.MeshStandardMaterial({ name: "portOrange", color: "#e07a1f", roughness: 0.45, metalness: 0.1 });
+  const beacon = new THREE.MeshStandardMaterial({ name: "beacon", color: "#000000", emissive: "#ff3020", emissiveIntensity: 4 });
+  const o = { collide: false, uvScale: 14 } as const;
+  const tower = (x: number, z: number, w: number, h: number, kind: number, near = false) => {
+    const glass = facades[rng.int(0, 2)]!;
+    const accent = rng.chance(0.75) ? blue : orange;
     b.at(x, 0, z, rng.next() * TAU, () => {
-      const o = { collide: false, uvScale: 14 } as const;
       if (kind === 0) {
-        // slab with a crown and a mast
+        // slab: a glazed body in a white frame, a crown and a mast
         b.block(M.white, w, h, w * 0.55, 0, 0, 0, 0, o);
-        b.block(M.glassDark, w * 0.84, h * 0.86, w * 0.57, 0, h * 0.06, 0, 0, { collide: false, uv: "keep" });
+        b.block(glass, w * 0.84, h * 0.86, w * 0.6, 0, h * 0.06, 0, 0, o);
+        b.block(glass, w * 1.04, h * 0.86, w * 0.4, 0, h * 0.06, 0, 0, o);
+        for (const f of [0.3, 0.62]) b.block(accent, w * 1.06, h * 0.012, w * 0.62, 0, h * f, 0, 0, { collide: false, uv: "keep" });
         b.block(M.white, w * 0.7, h * 0.08, w * 0.4, 0, h, 0, 0, o);
-        b.cyl(M.white, w * 0.02, w * 0.05, h * 0.22, 0, h * 1.08, 0, { collide: false, segments: 8 });
+        b.block(accent, w * 0.72, h * 0.012, w * 0.42, 0, h * 1.04, 0, 0, { collide: false, uv: "keep" });
+        b.cyl(M.white, w * 0.02, w * 0.05, h * 0.22, 0, h * 1.08, 0, { collide: false, segments: 12 });
+        b.sphere(beacon, Math.max(0.6, w * 0.012), 0, h * 1.3, 0, { collide: false, segments: 10 });
       } else if (kind === 1) {
-        // round tower that narrows, with a saucer deck
-        b.cyl(M.white, w * 0.32, w * 0.5, h, 0, 0, 0, { collide: false, segments: 20 });
-        b.cyl(M.glassDark, w * 0.9, w * 0.5, h * 0.04, 0, h * 0.78, 0, { collide: false, segments: 28 });
-        b.cyl(M.white, w * 0.95, w * 0.9, h * 0.015, 0, h * 0.82, 0, { collide: false, segments: 28 });
-        b.cyl(M.white, w * 0.03, w * 0.2, h * 0.25, 0, h, 0, { collide: false, segments: 10 });
+        // round tower that narrows, with a glazed saucer deck and a coloured rim
+        b.cyl(M.white, w * 0.32, w * 0.5, h, 0, 0, 0, { collide: false, segments: 40 });
+        b.cyl(glass, w * 0.3, w * 0.42, h * 0.5, 0, h * 0.2, 0, { collide: false, segments: 40 });
+        b.cyl(glass, w * 0.9, w * 0.5, h * 0.045, 0, h * 0.78, 0, { collide: false, segments: 48 });
+        b.cyl(accent, w * 0.96, w * 0.91, h * 0.012, 0, h * 0.825, 0, { collide: false, segments: 48 });
+        b.cyl(M.white, w * 0.95, w * 0.9, h * 0.015, 0, h * 0.837, 0, { collide: false, segments: 48 });
+        b.cyl(M.white, w * 0.03, w * 0.2, h * 0.25, 0, h, 0, { collide: false, segments: 16 });
+        b.sphere(beacon, Math.max(0.6, w * 0.015), 0, h * 1.25, 0, { collide: false, segments: 10 });
       } else {
-        // stepped tower
+        // stepped tower: glazed tiers set into white frames, each with a coloured band
         b.block(M.white, w, h * 0.55, w, 0, 0, 0, 0, o);
-        b.block(M.glassDark, w * 1.01, h * 0.5, w * 0.7, 0, h * 0.03, 0, 0, { collide: false, uv: "keep" });
+        b.block(glass, w * 1.02, h * 0.5, w * 0.72, 0, h * 0.03, 0, 0, o);
+        b.block(glass, w * 0.72, h * 0.5, w * 1.02, 0, h * 0.03, 0, 0, o);
+        b.block(accent, w * 1.04, h * 0.01, w * 1.04, 0, h * 0.55, 0, 0, { collide: false, uv: "keep" });
         b.block(M.white, w * 0.7, h * 0.3, w * 0.7, 0, h * 0.55, 0, 0, o);
+        b.block(glass, w * 0.72, h * 0.24, w * 0.5, 0, h * 0.58, 0, 0, o);
         b.block(M.white, w * 0.4, h * 0.15, w * 0.4, 0, h * 0.85, 0, 0, o);
-        b.cyl(M.white, w * 0.02, w * 0.06, h * 0.2, 0, h, 0, { collide: false, segments: 8 });
+        b.cyl(M.white, w * 0.02, w * 0.06, h * 0.2, 0, h, 0, { collide: false, segments: 12 });
+        b.sphere(beacon, Math.max(0.6, w * 0.012), 0, h * 1.2, 0, { collide: false, segments: 10 });
+      }
+      if (near) {
+        // a banner down one face, as on the reference towers
+        const bw = w * 0.42;
+        const bh = h * 0.28;
+        const tex = banner(rng.chance(0.5) ? ["TERRANIA", "SOLARE RESIDENZ"] : ["TERRANIA", "RAUMHAFEN"], 256, Math.round((256 * bh) / bw), rng.chance(0.5));
+        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(bw, bh), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 }));
+        const front = kind === 1 ? w * 0.5 * 0.85 + 0.6 : kind === 0 ? w * 0.3 + 0.6 : w * 0.52 + 0.4;
+        mesh.position.set(0, h * (kind === 1 ? 0.5 : 0.62), front);
+        b.extra(mesh);
       }
     });
   };
@@ -231,15 +380,14 @@ function city(c: Ctx, rng: Rng): void {
     const x = Math.sin(a) * r;
     const z = Math.cos(a) * r;
     if (Math.hypot(x - GIANT.x, z - GIANT.z) < GIANT.radius + 260) continue;
-    tower(x, z, rng.range(40, 110), rng.range(120, 620) * (r / 1500), rng.int(0, 2));
+    tower(x, z, rng.range(40, 110), rng.range(120, 620) * (r / 1500), rng.int(0, 2), r < 1300);
   }
-  // two landmark towers flanking the view, as in the reference picture
-  tower(-300, 330, 90, 420, 0);
-  tower(360, 260, 70, 360, 1);
-  tower(250, -420, 80, 300, 2);
+  // landmark towers flanking the view, as in the reference picture
+  tower(-300, 330, 90, 420, 0, true);
+  tower(360, 260, 70, 360, 1, true);
+  tower(250, -420, 80, 300, 2, true);
 }
 
-/** The ship of the line behind the Korvette: an 800 m sphere on its struts. */
 function giant(b: Builder, c: Ctx): void {
   const { M } = c;
   const { x, z, radius: R, clearance } = GIANT;

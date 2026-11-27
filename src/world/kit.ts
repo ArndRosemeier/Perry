@@ -139,106 +139,171 @@ export class ScreenAtlas {
   }
 }
 
+function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+}
+
+/**
+ * One instrument display in a clean, present-day style: dark glass, thin luminous lines, rounded
+ * cards and small type. Each display mixes a main panel with a sidebar of readouts.
+ */
 function drawScreen(ctx: CanvasRenderingContext2D, w: number, h: number, kind: ScreenKind, rng: Rng, tint: number): void {
   const palettes = [
-    ["#56d8ff", "#1c6f96", "#ffb02e"],
-    ["#7dffb0", "#1d7a4c", "#ffe36b"],
-    ["#ffb45a", "#8a4a12", "#56d8ff"],
+    ["#7fe3ff", "#2a8fc4", "#ffc46b"],
+    ["#8ff5d2", "#2a9a86", "#9fd7ff"],
+    ["#b9d4ff", "#4a74c9", "#ff9e7a"],
   ];
-  const [a, bcol, c] = palettes[tint % palettes.length]!;
-  ctx.fillStyle = "#04090e";
+  const [a, mid, c] = palettes[tint % palettes.length]!;
+  const bg = ctx.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0, "#08141f");
+  bg.addColorStop(1, "#040a11");
+  ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
-  // frame and header
-  ctx.strokeStyle = bcol!;
-  ctx.lineWidth = 2;
-  ctx.strokeRect(10, 10, w - 20, h - 20);
-  ctx.fillStyle = bcol!;
-  ctx.fillRect(10, 10, w - 20, 22);
-  ctx.fillStyle = "#04090e";
-  ctx.font = "700 15px Arial, sans-serif";
+  // soft vignette of light from the top left, as from a glass cover
+  const sheen = ctx.createRadialGradient(w * 0.2, -h * 0.2, 0, w * 0.2, -h * 0.2, w * 0.9);
+  sheen.addColorStop(0, "rgba(120,190,255,0.10)");
+  sheen.addColorStop(1, "rgba(120,190,255,0)");
+  ctx.fillStyle = sheen;
+  ctx.fillRect(0, 0, w, h);
+
+  // header: title, a status dot, a clock
+  const titles: Record<ScreenKind, string> = { bars: "ENERGIEVERTEILUNG", radar: "ORTUNG", text: "POSITRONIK", wave: "HYPERFUNK", stars: "ASTROGATION", schematic: "SCHIFFSSTATUS", grid: "SYSTEME", target: "FEUERLEITUNG" };
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
-  const titles: Record<ScreenKind, string> = { bars: "ENERGIE", radar: "ORTUNG", text: "POSITRONIK", wave: "HYPERFUNK", stars: "ASTROGATION", schematic: "SCHIFFSSTATUS", grid: "SYSTEME", target: "FEUERLEITUNG" };
-  ctx.fillText(titles[kind], 18, 22);
+  ctx.fillStyle = a!;
+  ctx.beginPath();
+  ctx.arc(22, 22, 4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "rgba(225,240,255,0.92)";
+  ctx.font = "600 14px 'Segoe UI', Roboto, Arial, sans-serif";
+  ctx.fillText(titles[kind].split("").join(String.fromCharCode(8202)), 34, 22);
   ctx.textAlign = "right";
-  ctx.fillText(String(rng.int(100, 999)), w - 18, 22);
-  ctx.textAlign = "left";
-  const X = 22;
-  const Y = 44;
-  const IW = w - 44;
-  const IH = h - 66;
+  ctx.fillStyle = "rgba(200,225,245,0.55)";
+  ctx.font = "400 13px 'Segoe UI', Roboto, Arial, sans-serif";
+  ctx.fillText(`${String(rng.int(0, 23)).padStart(2, "0")}:${String(rng.int(0, 59)).padStart(2, "0")}  ·  ${rng.int(100, 999)}`, w - 16, 22);
+  ctx.fillStyle = "rgba(140,200,255,0.18)";
+  ctx.fillRect(14, 38, w - 28, 1);
+
+  // main card and side card
+  const side = kind === "stars" || kind === "wave" ? 0 : 132;
+  const X = 14;
+  const Y = 48;
+  const IW = w - 28 - (side ? side + 10 : 0);
+  const IH = h - 62;
+  roundRect(ctx, X, Y, IW, IH, 10);
+  ctx.fillStyle = "rgba(90,160,220,0.06)";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(140,200,255,0.16)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  if (side) {
+    const sx = X + IW + 10;
+    for (let i = 0; i < 3; i++) {
+      const cy = Y + i * ((IH + 8) / 3);
+      const chh = (IH + 8) / 3 - 8;
+      roundRect(ctx, sx, cy, side, chh, 8);
+      ctx.fillStyle = "rgba(90,160,220,0.07)";
+      ctx.fill();
+      ctx.fillStyle = "rgba(200,225,245,0.5)";
+      ctx.font = "400 11px 'Segoe UI', Roboto, Arial, sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText(["LAST", "FELD", "TEMP", "FLUSS", "KURS", "SYNC"][(i + tint * 2) % 6]!, sx + 10, cy + 14);
+      ctx.fillStyle = i === 1 ? c! : a!;
+      ctx.font = "300 26px 'Segoe UI', Roboto, Arial, sans-serif";
+      ctx.fillText(`${rng.int(10, 99)}.${rng.int(0, 9)}`, sx + 10, cy + chh * 0.62);
+      // tiny trend line
+      ctx.strokeStyle = i === 1 ? c! : a!;
+      ctx.globalAlpha = 0.6;
+      ctx.beginPath();
+      for (let k = 0; k <= 10; k++) {
+        const px = sx + 74 + k * 5;
+        const py = cy + chh * 0.6 - rng.range(-6, 6);
+        if (k === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  const inner = { x: X + 14, y: Y + 14, w: IW - 28, h: IH - 28 };
   ctx.strokeStyle = a!;
   ctx.fillStyle = a!;
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 1.5;
   switch (kind) {
     case "bars": {
-      const n = 12;
+      const n = 14;
+      const bw = inner.w / n;
       for (let i = 0; i < n; i++) {
-        const v = rng.range(0.2, 1);
-        ctx.fillStyle = v > 0.85 ? c! : a!;
-        ctx.fillRect(X + (i * IW) / n + 4, Y + IH * (1 - v), IW / n - 8, IH * v);
+        const v = rng.range(0.25, 0.95);
+        const g = ctx.createLinearGradient(0, inner.y + inner.h * (1 - v), 0, inner.y + inner.h);
+        g.addColorStop(0, v > 0.85 ? c! : a!);
+        g.addColorStop(1, "rgba(60,140,200,0.08)");
+        ctx.fillStyle = g;
+        roundRect(ctx, inner.x + i * bw + bw * 0.3, inner.y + inner.h * (1 - v), bw * 0.4, inner.h * v, 3);
+        ctx.fill();
       }
+      ctx.fillStyle = "rgba(140,200,255,0.15)";
+      for (let k = 1; k < 4; k++) ctx.fillRect(inner.x, inner.y + (inner.h * k) / 4, inner.w, 1);
       break;
     }
     case "radar": {
-      const cx = X + IH / 2;
-      const cy = Y + IH / 2;
-      for (let r = 1; r <= 4; r++) {
+      const r = Math.min(inner.w, inner.h) / 2;
+      const cx = inner.x + inner.w / 2;
+      const cy = inner.y + inner.h / 2;
+      ctx.globalAlpha = 0.35;
+      for (let k = 1; k <= 4; k++) {
         ctx.beginPath();
-        ctx.arc(cx, cy, (IH / 2) * (r / 4), 0, Math.PI * 2);
+        ctx.arc(cx, cy, (r * k) / 4, 0, Math.PI * 2);
         ctx.stroke();
       }
-      ctx.beginPath();
-      ctx.moveTo(cx - IH / 2, cy);
-      ctx.lineTo(cx + IH / 2, cy);
-      ctx.moveTo(cx, cy - IH / 2);
-      ctx.lineTo(cx, cy + IH / 2);
-      ctx.stroke();
+      ctx.globalAlpha = 1;
       const g = ctx.createConicGradient(rng.next() * 6, cx, cy);
-      g.addColorStop(0, "rgba(120,220,255,0.45)");
-      g.addColorStop(0.18, "rgba(120,220,255,0)");
-      g.addColorStop(1, "rgba(120,220,255,0)");
+      g.addColorStop(0, "rgba(130,220,255,0.5)");
+      g.addColorStop(0.15, "rgba(130,220,255,0)");
+      g.addColorStop(1, "rgba(130,220,255,0)");
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(cx, cy, IH / 2, 0, Math.PI * 2);
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = c!;
       for (let i = 0; i < 7; i++) {
         const ang = rng.next() * 6.28;
-        const rr = rng.next() * IH * 0.45;
-        ctx.fillRect(cx + Math.cos(ang) * rr - 3, cy + Math.sin(ang) * rr - 3, 6, 6);
+        const rr = rng.range(0.2, 0.9) * r;
+        ctx.fillStyle = i === 0 ? c! : a!;
+        ctx.beginPath();
+        ctx.arc(cx + Math.cos(ang) * rr, cy + Math.sin(ang) * rr, i === 0 ? 4 : 2.5, 0, Math.PI * 2);
+        ctx.fill();
       }
-      ctx.fillStyle = a!;
-      for (let i = 0; i < 8; i++) ctx.fillRect(X + IH + 24, Y + 8 + i * 28, rng.range(40, IW - IH - 30), 10);
       break;
     }
     case "text": {
-      for (let i = 0; i < 11; i++) {
-        let x = X;
-        while (x < X + IW - 60) {
-          const len = rng.range(18, 90);
-          ctx.fillStyle = rng.chance(0.12) ? c! : a!;
-          ctx.globalAlpha = rng.range(0.5, 1);
-          ctx.fillRect(x, Y + 6 + i * 22, Math.min(len, X + IW - x), 9);
-          x += len + 10;
-          if (rng.chance(0.2)) break;
-        }
+      ctx.font = "400 12px 'Consolas', 'Menlo', monospace";
+      ctx.textAlign = "left";
+      const words = ["SYS", "OK", "FELD", "LAST", "KALUP", "HÜ", "PRIO", "SYNC", "NAV", "KOM", "ZEIT", "DAT"];
+      for (let i = 0; i < 9; i++) {
+        ctx.fillStyle = rng.chance(0.15) ? c! : `rgba(190,230,255,${rng.range(0.45, 0.9).toFixed(2)})`;
+        let line = "";
+        while (line.length < 34) line += `${rng.pick(words)} ${rng.int(0, 999).toString().padStart(3, "0")}  `;
+        ctx.fillText(line, inner.x, inner.y + 6 + i * ((inner.h - 8) / 8));
       }
-      ctx.globalAlpha = 1;
       break;
     }
     case "wave": {
+      ctx.strokeStyle = "rgba(140,200,255,0.12)";
+      for (let k = 0; k <= 10; k++) ctx.strokeRect(inner.x + (k * inner.w) / 10, inner.y, 0, inner.h);
       for (let k = 0; k < 3; k++) {
         ctx.strokeStyle = k === 2 ? c! : a!;
-        ctx.globalAlpha = k === 0 ? 1 : 0.6;
+        ctx.globalAlpha = k === 0 ? 1 : 0.5;
+        ctx.lineWidth = k === 0 ? 2 : 1.2;
         ctx.beginPath();
-        const f1 = rng.range(0.02, 0.07);
-        const f2 = rng.range(0.1, 0.25);
+        const f1 = rng.range(0.02, 0.06);
+        const f2 = rng.range(0.1, 0.2);
         const ph = rng.next() * 6;
-        for (let x = 0; x <= IW; x += 3) {
-          const y = Y + IH / 2 + Math.sin(x * f1 + ph) * IH * 0.28 * Math.sin(x * 0.008 + k) + Math.sin(x * f2) * IH * 0.06;
-          if (x === 0) ctx.moveTo(X + x, y);
-          else ctx.lineTo(X + x, y);
+        for (let x = 0; x <= inner.w; x += 2) {
+          const y = inner.y + inner.h / 2 + Math.sin(x * f1 + ph) * inner.h * 0.3 * Math.sin(x * 0.007 + k) + Math.sin(x * f2) * inner.h * 0.04;
+          if (x === 0) ctx.moveTo(inner.x + x, y);
+          else ctx.lineTo(inner.x + x, y);
         }
         ctx.stroke();
       }
@@ -246,94 +311,102 @@ function drawScreen(ctx: CanvasRenderingContext2D, w: number, h: number, kind: S
       break;
     }
     case "stars": {
-      for (let i = 0; i < 160; i++) {
-        ctx.globalAlpha = rng.range(0.3, 1);
-        const s = rng.chance(0.08) ? 4 : 2;
-        ctx.fillStyle = rng.chance(0.1) ? c! : "#e8f4ff";
-        ctx.fillRect(X + rng.next() * IW, Y + rng.next() * IH, s, s);
+      for (let i = 0; i < 220; i++) {
+        ctx.globalAlpha = rng.range(0.2, 0.9);
+        ctx.fillStyle = rng.chance(0.08) ? c! : "#e8f4ff";
+        ctx.beginPath();
+        ctx.arc(inner.x + rng.next() * inner.w, inner.y + rng.next() * inner.h, rng.chance(0.08) ? 1.8 : 1, 0, Math.PI * 2);
+        ctx.fill();
       }
       ctx.globalAlpha = 1;
       ctx.strokeStyle = c!;
+      ctx.setLineDash([6, 5]);
       ctx.beginPath();
-      let px = X + 20;
-      let py = Y + IH - 20;
+      let px = inner.x + 30;
+      let py = inner.y + inner.h - 30;
       ctx.moveTo(px, py);
+      const pts: [number, number][] = [];
       for (let i = 0; i < 4; i++) {
-        px += rng.range(60, 120);
-        py -= rng.range(10, 70);
+        px += rng.range(60, 110);
+        py -= rng.range(10, 50);
         ctx.lineTo(px, py);
-        ctx.strokeRect(px - 6, py - 6, 12, 12);
+        pts.push([px, py]);
       }
       ctx.stroke();
+      ctx.setLineDash([]);
+      for (const [x, y] of pts) {
+        ctx.beginPath();
+        ctx.arc(x, y, 6, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       break;
     }
     case "schematic": {
-      // the ship in section: a circle, its decks, the shaft and the ring bulge
-      const cx = X + IW * 0.32;
-      const cy = Y + IH / 2;
-      const r = IH * 0.44;
+      const r = inner.h * 0.46;
+      const cx = inner.x + inner.w / 2;
+      const cy = inner.y + inner.h / 2;
+      const g = ctx.createRadialGradient(cx, cy, r * 0.2, cx, cy, r);
+      g.addColorStop(0, "rgba(120,200,255,0.12)");
+      g.addColorStop(1, "rgba(120,200,255,0.02)");
+      ctx.fillStyle = g;
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
       ctx.stroke();
-      ctx.fillRect(cx - r - 10, cy - 5, 2 * r + 20, 10);
+      ctx.globalAlpha = 0.8;
+      roundRect(ctx, cx - r - 8, cy - 4, 2 * r + 16, 8, 4);
+      ctx.stroke();
       for (const f of [-0.75, -0.42, -0.12, 0.2, 0.62]) {
         const half = Math.sqrt(1 - f * f) * r;
-        ctx.globalAlpha = 0.7;
-        ctx.fillRect(cx - half, cy - f * r, half * 2, 2);
+        ctx.globalAlpha = 0.5;
+        ctx.fillRect(cx - half, cy - f * r, half * 2, 1);
       }
       ctx.globalAlpha = 1;
       ctx.fillStyle = c!;
-      ctx.fillRect(cx - 4, cy - r, 8, 2 * r);
-      ctx.fillStyle = a!;
-      for (let i = 0; i < 6; i++) {
-        ctx.fillRect(X + IW * 0.66, Y + 10 + i * 32, 14, 14);
-        ctx.globalAlpha = 0.7;
-        ctx.fillRect(X + IW * 0.66 + 24, Y + 13 + i * 32, rng.range(50, IW * 0.28), 8);
-        ctx.globalAlpha = 1;
-      }
+      roundRect(ctx, cx - 3, cy - r, 6, 2 * r, 3);
+      ctx.fill();
       break;
     }
     case "grid": {
-      const nx = 8;
-      const ny = 5;
+      const nx = 7;
+      const ny = 4;
       for (let j = 0; j < ny; j++) {
         for (let i = 0; i < nx; i++) {
           const v = rng.next();
-          ctx.fillStyle = v > 0.9 ? c! : a!;
-          ctx.globalAlpha = v > 0.9 ? 1 : rng.range(0.25, 0.9);
-          ctx.fillRect(X + (i * IW) / nx + 4, Y + (j * IH) / ny + 4, IW / nx - 8, IH / ny - 8);
+          const x = inner.x + (i * inner.w) / nx;
+          const y = inner.y + (j * inner.h) / ny;
+          roundRect(ctx, x + 3, y + 3, inner.w / nx - 6, inner.h / ny - 6, 6);
+          ctx.fillStyle = v > 0.88 ? "rgba(255,196,107,0.25)" : `rgba(110,200,255,${(0.05 + v * 0.12).toFixed(3)})`;
+          ctx.fill();
+          ctx.fillStyle = v > 0.88 ? c! : a!;
+          ctx.fillRect(x + 10, y + inner.h / ny - 14, (inner.w / nx - 20) * v, 2);
         }
       }
-      ctx.globalAlpha = 1;
       break;
     }
     case "target": {
-      const cx = X + IW / 2;
-      const cy = Y + IH / 2;
-      ctx.globalAlpha = 0.5;
-      for (let i = 0; i <= 8; i++) {
-        ctx.fillRect(X + (i * IW) / 8, Y, 1, IH);
-        ctx.fillRect(X, Y + (i * IH) / 8, IW, 1);
+      const cx = inner.x + inner.w / 2;
+      const cy = inner.y + inner.h / 2;
+      const r = Math.min(inner.w, inner.h) * 0.42;
+      ctx.globalAlpha = 0.18;
+      for (let i = 0; i <= 10; i++) {
+        ctx.fillRect(inner.x + (i * inner.w) / 10, inner.y, 1, inner.h);
+        ctx.fillRect(inner.x, inner.y + (i * inner.h) / 10, inner.w, 1);
       }
       ctx.globalAlpha = 1;
       ctx.strokeStyle = c!;
       ctx.beginPath();
-      ctx.arc(cx, cy, IH * 0.3, 0, Math.PI * 2);
-      ctx.moveTo(cx - IH * 0.42, cy);
-      ctx.lineTo(cx - IH * 0.12, cy);
-      ctx.moveTo(cx + IH * 0.12, cy);
-      ctx.lineTo(cx + IH * 0.42, cy);
-      ctx.moveTo(cx, cy - IH * 0.42);
-      ctx.lineTo(cx, cy - IH * 0.12);
-      ctx.moveTo(cx, cy + IH * 0.12);
-      ctx.lineTo(cx, cy + IH * 0.42);
+      ctx.arc(cx, cy, r * 0.55, 0, Math.PI * 2);
       ctx.stroke();
+      for (let q = 0; q < 4; q++) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, q * (Math.PI / 2) + 0.2, (q + 1) * (Math.PI / 2) - 0.2);
+        ctx.stroke();
+      }
       break;
     }
   }
-  // scan lines
-  ctx.fillStyle = "rgba(0,0,0,0.18)";
-  for (let y = 0; y < h; y += 4) ctx.fillRect(0, y, w, 1);
+  void mid;
 }
 
 export interface Kit {

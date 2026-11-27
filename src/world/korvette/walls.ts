@@ -64,7 +64,9 @@ export function arcWall(c: Ctx, mat: THREE.Material, r: number, t: number, a0: n
     if (e.d.label && h - dh > 0.5) {
       const where = e.d.signs ?? "both";
       if (where !== "out") {
-        const p = polar(rIn - 0.03, e.a, sy);
+        // a flat plate on a concave wall: stand it off by the wall's curve, or its ends sink in
+        const pw = Math.min(1.5, e.d.w * 0.85);
+        const p = polar(rIn - 0.03 - (pw * pw) / (8 * rIn), e.a, sy);
         kit.signs.plate(b, e.d.label, e.d.sub ?? "", transform(p.x, p.y, p.z, e.a + Math.PI), Math.min(1.5, e.d.w * 0.85), e.d.style ?? "door");
       }
       if (where !== "in") {

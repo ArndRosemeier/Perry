@@ -17,6 +17,7 @@ import {
   medBed,
   pipe,
   railing,
+  rounded,
   seat,
   stool,
   table,
@@ -92,7 +93,9 @@ function shell(s: Shell, deck: Deck, o: { floorMat?: THREE.Material; notch?: boo
   scaleUv(zone, 1 / 2.4);
   b.add(zone, o.lining ?? M.wall, transform(0, CY, 0), { uv: "keep", collide: false });
   // skirting where floor meets lining
-  b.add(arcSlab(rf - 0.5, rf - 0.2, 0, TAU, deck.y, deck.y + 0.02, 128), M.trim, undefined, { collide: false, uv: "keep" });
+  // (on deck 1 it stops at the ramp's slot, or it would hang across the boarding ramp at head height)
+  const gap = o.notch ? Math.asin((RAMP.cheek + 0.3) / rf) : 0;
+  b.add(arcSlab(rf - 0.5, rf - 0.2, gap, TAU - gap, deck.y, deck.y + 0.02, 128), M.trim, undefined, { collide: false, uv: "keep" });
 
   // the antigrav shaft: a tube with two doorways on every deck
   const tubeR = SHAFT_R + SHAFT_WALL / 2;
@@ -320,180 +323,384 @@ function deck2(s: Shell): void {
 // ---------------------------------------------------------------------------
 // Deck 3: engine room
 // ---------------------------------------------------------------------------
+
+/** A pipe bent round the ship's axis at radius `r`, from angle a0 to a1, at height y. */
+function arcPipe(c: Ctx, r: number, y: number, a0: number, a1: number, pr: number, mat?: THREE.Material): void {
+  const g = new THREE.TorusGeometry(r, pr, 12, Math.max(8, Math.round(((a1 - a0) * r) / 0.6)), a1 - a0);
+  g.rotateX(-Math.PI / 2);
+  g.rotateY(a0 - Math.PI / 2);
+  g.translate(0, y, 0);
+  c.b.add(g, mat ?? c.M.steel, undefined, { collide: false, uv: "keep" });
+}
+
+/** A cable tray round the axis: an open steel channel with a bundle of cables in it. */
+function arcTray(c: Ctx, r: number, y: number, a0: number, a1: number, cables = 5): void {
+  const { b, M } = c;
+  const segs = Math.max(6, Math.round(((a1 - a0) * r) / 1.0));
+  b.add(arcSlab(r - 0.3, r + 0.3, a0, a1, y - 0.04, y, segs), M.gunmetal, undefined, { collide: false, uv: "keep" });
+  for (const s of [-1, 1]) b.add(arcSlab(r + s * 0.3 - 0.02, r + s * 0.3 + 0.02, a0, a1, y - 0.04, y + 0.12, segs), M.gunmetal, undefined, { collide: false, uv: "keep" });
+  const cols = [M.rubber, M.paintOrange, M.rubber, M.paintRed, M.rubber, M.fabricBlue];
+  for (let i = 0; i < cables; i++) arcPipe(c, r - 0.22 + (0.44 * i) / Math.max(1, cables - 1), y + 0.045, a0, a1, 0.04, cols[i % cols.length]);
+  // hangers every few metres
+  const n = Math.max(1, Math.round(((a1 - a0) * r) / 2.5));
+  for (let i = 0; i <= n; i++) {
+    const a = a0 + ((a1 - a0) * i) / n;
+    for (const s of [-1, 1]) {
+      const p = polar(r + s * 0.3, a, y);
+      b.rod(M.gunmetal, p, V(p.x, y + 0.6, p.z), 0.015, { segments: 6 });
+    }
+  }
+}
+
+/** A tall equipment cabinet, front to +Z: dark frame, white doors, a strip of status lights. */
+function cabinet(c: Ctx, x: number, y: number, z: number, ry: number, w: number, h: number, d: number, v: number): void {
+  const { b, M } = c;
+  const k = { collide: false, uv: "keep" } as const;
+  b.at(x, y, z, ry, () => {
+    b.block(M.gunmetal, w, h, d, 0, 0, 0, 0, { uv: "keep" });
+    const doors = w > 1.2 ? 2 : 1;
+    const dw = (w - 0.06 - 0.02 * (doors - 1)) / doors;
+    for (let i = 0; i < doors; i++) {
+      const dx = -w / 2 + 0.03 + dw / 2 + i * (dw + 0.02);
+      b.add(rounded(dw, h - 0.2, 0.03, 0.01, 2), (i + v) % 3 === 2 ? M.gunmetal : M.shell, transform(dx, h / 2 + 0.04, d / 2), k);
+      // vents and a status column
+      for (let j = 0; j < 4; j++) b.add(new THREE.BoxGeometry(dw * 0.6, 0.012, 0.01), M.rubber, transform(dx, 0.3 + j * 0.05, d / 2 + 0.017), k);
+      const lit = (i + v) % 4;
+      b.add(new THREE.BoxGeometry(0.012, h * 0.35, 0.006), lit === 0 ? M.lightAmber : lit === 1 ? M.lightGreen : M.lightCyan, transform(dx + dw / 2 - 0.05, h * 0.62, d / 2 + 0.017), k);
+    }
+    b.add(new THREE.BoxGeometry(w, 0.05, d + 0.04), M.gunmetal, transform(0, h + 0.025, 0), k);
+  });
+}
+
+/** A horizontal vessel on saddles, axis along local Z. */
+function vessel(c: Ctx, x: number, y: number, z: number, ry: number, r: number, len: number, mat: THREE.Material): void {
+  const { b, M } = c;
+  b.at(x, y, z, ry, () => {
+    const cy = r + 0.35;
+    b.add(new THREE.CylinderGeometry(r, r, len, 40), mat, transform(0, cy, 0, 0, Math.PI / 2), { uv: "keep" });
+    for (const s of [-1, 1]) b.sphere(mat, r, 0, cy, (s * len) / 2, { collide: false, segments: 32, scale: [1, 1, 0.45] });
+    for (const f of [-0.32, 0.32]) {
+      b.block(M.gunmetal, r * 1.7, cy - r * 0.4, 0.35, 0, 0, f * len, 0, { collide: false, uv: "keep" });
+      b.add(new THREE.TorusGeometry(r + 0.02, 0.05, 8, 40), M.gunmetal, transform(0, cy, f * len), { collide: false, uv: "keep" });
+    }
+    for (const f of [-0.1, 0.1]) b.add(new THREE.TorusGeometry(r + 0.015, 0.03, 6, 40), M.trim, transform(0, cy, f * len), { collide: false, uv: "keep" });
+    // nozzles on top
+    for (const f of [-0.3, 0.3]) {
+      b.cyl(M.steel, 0.2, 0.2, 0.5, 0, cy + r - 0.1, f * len, { collide: false, segments: 16 });
+      b.cyl(M.gunmetal, 0.3, 0.3, 0.08, 0, cy + r + 0.35, f * len, { collide: false, segments: 20 });
+    }
+  });
+}
+
 function deck3(s: Shell): { glow: THREE.Mesh[] } {
   const { c } = s;
   const { b, M, kit } = c;
   const d = DECKS[2]!;
   const y = d.y;
   const h = d.h;
+  const top = y + h;
   shell(s, d);
   const rf = radiusAt(y, LINING_R) - 0.15;
   const glow: THREE.Mesh[] = [];
+  const k = { collide: false, uv: "keep" } as const;
 
   const lobby = 6.4;
   arcWall(c, M.wall, lobby, 0.3, 0, TAU, y, h, [
     { a: 0, w: 2.4, h: 2.6, label: "REAKTORHALLE", sub: "Haupt-Kernfusionsreaktor", signs: "in" },
-    { a: 137 * DEG, w: 2.0, label: "LINEARTRIEBWERK", sub: "Kalup-Konverter 1 bis 3", signs: "in" },
+    { a: 117.5 * DEG, w: 2.0, label: "LINEARTRIEBWERK", sub: "Kalup-Konverter 1 bis 3", signs: "in" },
     { a: 250 * DEG, w: 2.0, label: "LEBENSERHALTUNG", sub: "Klima · Wasser · Luft", signs: "in" },
   ]);
   for (const aDeg of [70, 205, 295]) radialWall(c, M.wall, aDeg * DEG, lobby + 0.15, rf, y, h, 0.3);
-  ceilingRing(c, 4.3, y + h, 0.26);
+  ceilingRing(c, 4.3, top, 0.26);
   for (const aDeg of [70, 190, 310]) lamp(s, d, 4.3, aDeg, { intensity: 16, distance: 9 });
 
+  // overhead services in every hall: cable trays and pipe runs round the ship
+  for (const [a0, a1] of [
+    [-62, 67],
+    [73, 202],
+    [208, 292],
+  ] as const) {
+    arcTray(c, 8.2, top - 0.45, a0 * DEG, a1 * DEG, 6);
+    arcTray(c, 25.2, top - 0.5, a0 * DEG, a1 * DEG, 5);
+    for (const [r, dy, pr, mat] of [
+      [9.4, 0.55, 0.16, M.steel],
+      [9.85, 0.55, 0.12, M.paintWhite],
+      [24.0, 0.6, 0.2, M.steel],
+      [24.5, 0.6, 0.14, M.paintYellow],
+      [24.9, 0.6, 0.14, M.fabricBlue],
+    ] as const) arcPipe(c, r, top - dy, a0 * DEG, a1 * DEG, pr, mat);
+  }
+
   // --- reactor hall (295° .. 70°) ------------------------------------------
-  const rr = 15.5;
+  // The main fusion reactor stands in a shaft that runs through the deck: its vessel fills the
+  // room's height, ring coils hold the field, four primary loops carry heat to exchangers.
+  const rr = 16.0;
   const rp = polar(rr, 0, y);
+  const vr = 3.4;
   b.at(rp.x, y, rp.z, 0, () => {
-    // plinth, the reactor sphere in its cradle, field coils around it
-    b.cyl(M.trim, 3.3, 3.8, 0.6, 0, 0, 0, { segments: 40 });
-    b.cyl(M.steel, 2.2, 2.9, 0.9, 0, 0.6, 0, { segments: 40 });
-    b.sphere(M.steel, 2.9, 0, 3.6, 0, { segments: 48 });
-    b.cyl(M.trim, 2.96, 2.96, 0.5, 0, 3.35, 0, { collide: false, segments: 48, open: true });
-    for (const yy of [2.2, 5.0]) b.add(new THREE.TorusGeometry(2.55, 0.16, 12, 48), M.copper, transform(0, yy, 0, 0, Math.PI / 2), { collide: false, uv: "keep" });
-    for (let i = 0; i < 6; i++) {
-      const a = i * 60 * DEG;
-      b.add(new THREE.TorusGeometry(3.25, 0.13, 10, 40, Math.PI), M.trim, transform(0, 3.6, 0, a, 0, Math.PI / 2), { collide: false, uv: "keep" });
-      const p = polar(3.25, a + Math.PI / 2, 0);
-      b.cyl(M.strut, 0.2, 0.26, 0.6, p.x, 0, p.z, { collide: false, segments: 10 });
+    // pit collar and pedestal
+    b.cyl(M.gunmetal, 5.2, 5.4, 0.25, 0, 0, 0, { segments: 64 });
+    b.add(new THREE.TorusGeometry(5.2, 0.06, 8, 96), M.lightAmber, transform(0, 0.27, 0, 0, Math.PI / 2), k);
+    // vessel: a sphere that runs on into the decks above and below
+    b.sphere(M.steel, vr, 0, 3.0, 0, { segments: 64 });
+    b.cyl(M.steel, 2.4, 2.4, h - 3.0, 0, 3.0, 0, { segments: 48 });
+    b.cyl(M.gunmetal, 2.9, 2.9, 0.35, 0, h - 0.35, 0, { collide: false, segments: 48 });
+    // ring coils round the vessel
+    for (const [yy, rad] of [
+      [1.1, 3.3],
+      [3.0, 3.72],
+      [4.9, 3.3],
+    ] as const) {
+      b.add(new THREE.TorusGeometry(rad, 0.34, 16, 80), M.gunmetal, transform(0, yy, 0, 0, Math.PI / 2), { uv: "keep" });
+      b.add(new THREE.TorusGeometry(rad + 0.3, 0.06, 8, 80), M.copper, transform(0, yy, 0, 0, Math.PI / 2), k);
     }
-    // feed to the ceiling
-    b.cyl(M.steel, 0.7, 0.9, h - 6.4, 0, 6.4, 0, { segments: 20 });
-    b.cyl(M.copper, 0.95, 0.95, 0.2, 0, 6.5, 0, { collide: false, segments: 20 });
-    const core = new THREE.Mesh(new THREE.CylinderGeometry(2.985, 2.985, 0.3, 48, 1, true), M.lightCyan.clone());
-    core.position.set(0, 3.6, 0);
+    // poloidal coils: eight half-hoops over the vessel
+    for (let i = 0; i < 8; i++) {
+      const a = (i + 0.5) * 45 * DEG;
+      b.add(new THREE.TorusGeometry(3.95, 0.16, 10, 40, Math.PI), M.shell, transform(0, 3.0, 0, a, 0, Math.PI / 2), k);
+      const p = polar(4.1, a + Math.PI / 2, 0);
+      b.cyl(M.gunmetal, 0.22, 0.32, 1.4, p.x, 0, p.z, { segments: 16 });
+    }
+    // six columns carry the coil frame to the ceiling
+    for (let i = 0; i < 6; i++) {
+      const p = polar(4.8, i * 60 * DEG + 30 * DEG, 0);
+      b.cyl(M.gunmetal, 0.22, 0.22, h, p.x, 0, p.z, { segments: 20 });
+      for (const yy of [1.1, 3.0, 4.9]) b.rod(M.gunmetal, V(p.x, yy, p.z), V(p.x * 0.78, yy, p.z * 0.78), 0.09, { segments: 10 });
+    }
+    // gallery round the vessel at coil height, reached by a ladder
+    b.add(arcSlab(5.0, 6.1, 0, TAU, 2.55, 2.65, 96), M.gunmetal, undefined, { ...k, collide: true });
+    for (let i = 0; i < 32; i++) {
+      const p = polar(6.05, (i / 32) * TAU, 2.65);
+      b.rod(M.steel, p, V(p.x, p.y + 1.0, p.z), 0.025, { segments: 6 });
+    }
+    arcPipe(c, 6.05, 3.65, 0, TAU, 0.035, M.steel);
+    arcPipe(c, 6.05, 3.15, 0, TAU, 0.02, M.steel);
+    const lad = polar(6.2, 200 * DEG, 0);
+    for (const dx of [-0.25, 0.25]) b.rod(M.steel, V(lad.x + dx, 0, lad.z), V(lad.x + dx, 3.6, lad.z), 0.025, { segments: 6 });
+    for (let j = 1; j < 9; j++) b.rod(M.steel, V(lad.x - 0.25, j * 0.3, lad.z), V(lad.x + 0.25, j * 0.3, lad.z), 0.018, { segments: 6 });
+    // the plasma window: a band of light at the equator
+    const core = new THREE.Mesh(new THREE.CylinderGeometry(vr + 0.012, vr + 0.012, 0.22, 96, 1, true), M.lightCyan.clone());
+    core.position.set(0, 3.0, 0);
     core.name = "reactorGlow";
     b.extra(core);
     glow.push(core);
   });
-  b.at(rp.x, 0, rp.z, 0, () => {
-    floorRing(c, 5.2, y, 0.3, M.hazard);
-    arcRailing(c, 4.7, 20 * DEG, 160 * DEG, y);
-    arcRailing(c, 4.7, 200 * DEG, 340 * DEG, y);
-  });
-  s.lights.push({ deck: 3, position: V(rp.x + 4.4, y + 3.6, rp.z), color: 0x62e8ff, intensity: 60, distance: 16 });
-  s.lights.push({ deck: 3, position: V(rp.x - 4.4, y + 3.6, rp.z), color: 0x62e8ff, intensity: 60, distance: 16 });
-  // reactor control: three desks facing the reactor
-  for (const [i, aDeg] of [-17, 0, 17].entries()) {
-    const p = polar(9.0, aDeg * DEG, y);
-    console_(c, p.x, y, p.z, aDeg * DEG + Math.PI, { w: 1.9, variant: i, tall: true });
-    seat(c, ...polar(8.1, aDeg * DEG, y).toArray(), aDeg * DEG);
-  }
-  // reserve reactor and energy storage banks along the walls
-  const res = polar(20.5, 43 * DEG, y);
-  b.at(res.x, y, res.z, 0, () => {
-    b.cyl(M.trim, 1.7, 2.0, 0.5, 0, 0, 0, { segments: 28 });
-    b.sphere(M.steel, 1.6, 0, 2.1, 0, { segments: 32 });
-    b.add(new THREE.TorusGeometry(1.66, 0.1, 10, 36), M.copper, transform(0, 2.1, 0, 0, Math.PI / 2), { collide: false, uv: "keep" });
-    b.cyl(M.lightAmber, 1.62, 1.62, 0.12, 0, 2.6, 0, { collide: false, segments: 32, open: true });
-    b.cyl(M.steel, 0.35, 0.35, h - 3.6, 0, 3.6, 0, { collide: false, segments: 12 });
-  });
-  kit.signs.plate(b, "ERSATZREAKTOR", "", transform(res.x - 1.9, y + 1.0, res.z - 1.5, -130 * DEG), 1.3, "warn");
-  for (let i = 0; i < 5; i++) {
-    for (const [aDeg, side] of [
-      [295, 1],
-      [70, -1],
-    ] as const) {
-      const r = 10.5 + i * 3.1;
-      b.at(0, 0, 0, aDeg * DEG, () => {
-        b.block(M.consoleBody, 0.9, 3.2, 2.5, side * 0.75, y, r);
-        for (let k = 0; k < 5; k++) {
-          const mat = (i + k) % 3 === 0 ? M.lightAmber : (i + k) % 3 === 1 ? M.lightCyan : M.lightGreen;
-          b.block(mat, 0.02, 0.07, 1.9, side * 1.21, y + 0.7 + k * 0.5, r, 0, { collide: false, uv: "keep" });
-        }
-        b.block(M.trim, 0.95, 0.12, 2.6, side * 0.75, y + 3.2, r, 0, { collide: false });
-      });
-    }
-  }
-  for (const [r, aDeg] of [
-    [11, -30],
-    [11, 30],
-    [21, -20],
-    [22, 16],
+  b.collider(new THREE.CylinderGeometry(6.2, 6.2, h, 24), transform(rp.x, y + h / 2, rp.z));
+  b.at(rp.x, 0, rp.z, 0, () => floorRing(c, 6.6, y, 0.3, M.hazard));
+  s.lights.push({ deck: 3, position: V(rp.x - 6.5, y + 3.4, rp.z - 3), color: 0x62e8ff, intensity: 50, distance: 16 });
+  s.lights.push({ deck: 3, position: V(rp.x + 6.5, y + 3.4, rp.z - 3), color: 0x62e8ff, intensity: 50, distance: 16 });
+
+  // primary loops: from the vessel to four heat exchangers, then up into the services
+  for (const [sx, sz] of [
+    [-1, -1],
+    [1, -1],
+    [-1, 1],
+    [1, 1],
   ] as const) {
-    const p = polar(r, aDeg * DEG, y + h);
-    ceilingPanel(c, p.x, y + h, p.z, aDeg * DEG, 0.6, 3.0, M.lightCool);
+    const ex = V(rp.x + sx * 9.0, y, rp.z + sz * 3.2);
+    vessel(c, ex.x, y, ex.z, 0, 1.15, 5.4, M.paintWhite);
+    const cy = y + 1.5;
+    pipe(c, [V(rp.x + sx * 3.9, cy + 0.4, rp.z + sz * 1.2), V(rp.x + sx * 6.6, cy + 0.4, rp.z + sz * 1.2), V(ex.x - sx * 0.6, cy + 0.4, ex.z - sz * 1.4)], 0.32, M.steel);
+    pipe(c, [V(ex.x, y + 2.9, ex.z + sz * 1.6), V(ex.x, top - 0.9, ex.z + sz * 1.6), V(ex.x, top - 0.9, rp.z + sz * 7.5)], 0.22, M.paintYellow);
+    // coolant pump beside each exchanger
+    const pp = V(ex.x + sx * 2.1, y, ex.z);
+    b.cyl(M.gunmetal, 0.55, 0.6, 0.3, pp.x, y, pp.z, { segments: 28 });
+    b.cyl(M.paintWhite, 0.45, 0.45, 1.3, pp.x, y + 0.3, pp.z, { segments: 28 });
+    b.cyl(M.gunmetal, 0.3, 0.45, 0.5, pp.x, y + 1.6, pp.z, { collide: false, segments: 28 });
+    pipe(c, [V(pp.x, y + 1.0, pp.z), V(ex.x + sx * 1.0, y + 1.0, pp.z)], 0.14, M.steel);
+  }
+
+  // reactor control: a curved desk of three stations facing the vessel
+  for (const [i, aDeg] of [-14, 0, 14].entries()) {
+    const p = polar(9.4, aDeg * DEG, y);
+    console_(c, p.x, y, p.z, aDeg * DEG + Math.PI, { w: 1.9, variant: i, tall: true });
+    seat(c, ...polar(8.6, aDeg * DEG, y).toArray(), aDeg * DEG);
+  }
+  // power distribution: double rows of cabinets along both side walls, with an aisle between
+  for (const [aDeg, side] of [
+    [295, 1],
+    [70, -1],
+  ] as const) {
+    b.at(0, 0, 0, aDeg * DEG, () => {
+      for (let r = 8.2; r < 24.2; r += 1.25) {
+        cabinet(c, side * 0.85, y, r, (side * Math.PI) / 2, 1.2, 2.6, 0.9, Math.round(r * 3));
+        if (r > 10 && r < 22) cabinet(c, side * 3.05, y, r, (-side * Math.PI) / 2, 1.2, 2.3, 0.8, Math.round(r * 5));
+      }
+      // busbars overhead feeding the rows
+      for (const dx of [0.85, 3.05]) b.block(M.copper, 0.16, 0.1, 15.5, side * dx, y + 2.9, 16.2, 0, k);
+    });
+  }
+  kit.signs.plate(b, "ENERGIEVERTEILUNG", "Sammelschienen A · B", transform(...polar(7.0, 293 * DEG, y + 2.9).toArray(), 293 * DEG + Math.PI / 2), 1.6, "warn");
+  // reserve reactor at the outer wall
+  const res = polar(22.8, 0, y);
+  b.at(res.x, y, res.z, 0, () => {
+    b.cyl(M.gunmetal, 2.0, 2.2, 0.4, 0, 0, 0, { segments: 48 });
+    b.sphere(M.steel, 1.7, 0, 2.2, 0, { segments: 48 });
+    b.add(new THREE.TorusGeometry(1.95, 0.22, 12, 64), M.gunmetal, transform(0, 2.2, 0, 0, Math.PI / 2), { uv: "keep" });
+    b.add(new THREE.TorusGeometry(1.75, 0.03, 6, 64), M.lightAmber, transform(0, 2.2, 0, 0, Math.PI / 2), k);
+    b.cyl(M.steel, 0.5, 0.5, h - 3.8, 0, 3.8, 0, { collide: false, segments: 24 });
+  });
+  kit.signs.plate(b, "ERSATZREAKTOR", "", transform(res.x, y + 4.5, res.z - 2.05, Math.PI), 1.3, "warn");
+  for (const [r, aDeg] of [
+    [11, -32],
+    [11, 32],
+    [21, -24],
+    [21, 24],
+  ] as const) {
+    const p = polar(r, aDeg * DEG, top);
+    ceilingPanel(c, p.x, top, p.z, aDeg * DEG, 0.4, 3.0, M.lightCool);
     lamp(s, d, r, aDeg, { color: COOL, intensity: 44, distance: 17 });
   }
 
   // --- linear drive hall (70° .. 205°) --------------------------------------
-  for (const [i, aDeg] of [98, 137, 177].entries()) {
+  // Three Kalup converters fill the hall from the lobby wall to the hull; their emitter ducts
+  // run out through the hull into the ring bulge. Service walkways run between them.
+  const r0 = 9.0;
+  const len = 15.4;
+  const kr = 2.25;
+  for (const [i, aDeg] of [98, 137, 176].entries()) {
     b.at(0, 0, 0, aDeg * DEG, () => {
-      const r0 = 11.5;
-      const len = 10.5;
-      const cy = y + 2.5;
-      const along = (rad: number, l: number, rr2: number, mat: THREE.Material, open = false, collide = false) =>
-        b.add(new THREE.CylinderGeometry(rr2, rr2, l, 36, 1, open), mat, transform(0, cy, rad, 0, Math.PI / 2), { collide, uv: "keep" });
-      along(r0 + len / 2, len, 1.55, M.steel, false, true);
-      along(r0 + 0.2, 0.5, 1.75, M.trim);
-      along(r0 + len - 0.2, 0.5, 1.75, M.trim);
-      for (let k = 0; k < 7; k++) b.add(new THREE.TorusGeometry(1.62, 0.13, 10, 36), M.copper, transform(0, cy, r0 + 1.6 + k * 1.2, 0, 0, 0), { collide: false, uv: "keep" });
-      const end = new THREE.Mesh(new THREE.CircleGeometry(1.2, 48), new THREE.MeshStandardMaterial({ name: "kalupFace", color: "#05070a", emissive: "#ffffff", emissiveMap: kalupFace(), emissiveIntensity: 2.2, roughness: 0.4, metalness: 0.5 }));
-      end.position.set(0, cy, r0 - 0.06);
+      const cy = y + 2.85;
+      const along = (rad: number, l: number, rr2: number, mat: THREE.Material, o: { open?: boolean; collide?: boolean; rr1?: number } = {}) =>
+        b.add(new THREE.CylinderGeometry(rr2, o.rr1 ?? rr2, l, 64, 1, o.open ?? false), mat, transform(0, cy, rad, 0, Math.PI / 2), { collide: o.collide ?? false, uv: "keep" });
+      // casing in sections: white shells between dark field rings
+      along(r0 + len / 2, len, kr, M.gunmetal, { collide: true });
+      const sections = 6;
+      for (let k2 = 0; k2 < sections; k2++) {
+        const sl = len / sections;
+        along(r0 + sl * (k2 + 0.5), sl - 0.5, kr + 0.08, M.shell);
+        along(r0 + sl * k2 + 0.05, 0.14, kr + 0.22, M.gunmetal);
+      }
+      along(r0 + len - 0.05, 0.14, kr + 0.22, M.gunmetal);
+      // longitudinal stiffeners and cable conduits along the casing
+      for (let j = 0; j < 8; j++) {
+        const a = (j / 8) * TAU + TAU / 16;
+        const px = Math.cos(a) * (kr + 0.14);
+        const py = Math.sin(a) * (kr + 0.14);
+        if (py < -1.2) continue;
+        b.rod(M.gunmetal, V(px, cy + py, r0 + 0.2), V(px, cy + py, r0 + len - 0.2), 0.07, { segments: 8 });
+      }
+      for (const sx of [-1, 1]) b.rod(M.paintOrange, V(sx * (kr + 0.32), cy - 0.4, r0 + 0.5), V(sx * (kr + 0.32), cy - 0.4, r0 + len - 0.5), 0.06, { segments: 10 });
+      // inner face: the field emitter behind a ring, glowing
+      along(r0 - 0.12, 0.3, kr + 0.1, M.gunmetal);
+      const end = new THREE.Mesh(new THREE.CircleGeometry(kr - 0.25, 64), new THREE.MeshStandardMaterial({ name: "kalupFace", color: "#05070a", emissive: "#ffffff", emissiveMap: kalupFace(), emissiveIntensity: 2.0, roughness: 0.4, metalness: 0.5 }));
+      end.position.set(0, cy, r0 - 0.28);
       end.rotation.y = Math.PI;
       end.name = "kalupGlow";
       b.extra(end);
       glow.push(end);
-      along(r0 - 0.04, 0.1, 1.3, M.trim, true);
-      // cradles
-      for (const rad of [r0 + 2, r0 + len - 2]) {
-        b.block(M.strut, 3.6, 0.5, 0.7, 0, y, rad);
-        b.block(M.strut, 0.5, 1.6, 0.7, -1.45, y + 0.3, rad, 0, { collide: false });
-        b.block(M.strut, 0.5, 1.6, 0.7, 1.45, y + 0.3, rad, 0, { collide: false });
+      // outer end: the emitter duct narrows into the hull wall
+      along(r0 + len + 1.3, 2.6, kr * 0.75, M.gunmetal, { rr1: kr });
+      along(r0 + len + 3.0, 1.2, kr * 0.75, M.steel, { collide: true });
+      // saddles and access hatches
+      for (const f of [0.15, 0.5, 0.85]) {
+        const z = r0 + f * len;
+        b.block(M.gunmetal, kr * 1.9, cy - y - kr * 0.55, 0.6, 0, y, z);
+        b.add(rounded(1.0, 0.8, 0.06, 0.03), M.gunmetal, transform(kr + 0.1, cy + 0.5, z, Math.PI / 2), k);
+        b.add(new THREE.BoxGeometry(0.4, 0.012, 0.01), M.lightAmber, transform(kr + 0.14, cy + 0.95, z, Math.PI / 2), k);
       }
-      // feed line overhead
-      pipe(c, [V(0, cy + 1.55, r0 + 3), V(0, y + h - 0.6, r0 + 3), V(0, y + h - 0.6, 7.0)], 0.2, M.copper);
-      kit.signs.plate(b, `KALUP ${i + 1}`, "Lineartriebwerk", transform(1.9, y + 1.3, r0 + 2, Math.PI / 2), 1.5, "warn");
-      const lp = polar(r0 - 1.6, aDeg * DEG, y + 2.6);
-      s.lights.push({ deck: 3, position: lp, color: 0x5aa8ff, intensity: 30, distance: 11 });
+      // feed from the reactor, down from the ceiling tray into the converter
+      pipe(c, [V(0, top - 0.45, r0 + 1.5), V(0, cy + kr, r0 + 1.5)], 0.28, M.paintYellow);
+      pipe(c, [V(0.8, top - 0.45, r0 + 3.0), V(0.8, cy + kr - 0.15, r0 + 3.0)], 0.18, M.steel);
+      pipe(c, [V(-0.8, top - 0.45, r0 + 3.0), V(-0.8, cy + kr - 0.15, r0 + 3.0)], 0.18, M.steel);
+      // a service walkway along one side, its rail toward the converter
+      b.block(M.gunmetal, 0.9, 0.04, len - 2, kr + 1.05, y, r0 + len / 2, 0, k);
+      kit.signs.plate(b, `KALUP ${i + 1}`, "Lineartriebwerk", transform(kr + 0.16, cy + 1.3, r0 + 1.3, Math.PI / 2), 1.4, "warn");
+      const lp = polar(r0 - 1.4, aDeg * DEG, y + 2.6);
+      s.lights.push({ deck: 3, position: lp, color: 0x5aa8ff, intensity: 26, distance: 10 });
     });
-    const p = polar(17, (aDeg + 19.5) * DEG, y + h);
-    ceilingPanel(c, p.x, y + h, p.z, (aDeg + 19.5) * DEG, 0.6, 3.6, M.lightCool);
-    lamp(s, d, 17, aDeg + 19.5, { color: COOL, intensity: 44, distance: 17 });
+    for (const off of [-19.5, 19.5]) {
+      if ((i === 0 && off < 0) || (i === 2 && off > 0)) continue;
+      const p = polar(17, (aDeg + off) * DEG, top);
+      ceilingPanel(c, p.x, top, p.z, (aDeg + off) * DEG, 0.4, 3.6, M.lightCool);
+      lamp(s, d, 17, aDeg + off, { color: COOL, intensity: 40, distance: 16 });
+    }
   }
-  const kd = polar(8.6, 137 * DEG, y);
-  console_(c, kd.x, y, kd.z, 137 * DEG + Math.PI, { w: 2.2, variant: 4, tall: true });
-  seat(c, ...polar(7.7, 137 * DEG, y).toArray(), 137 * DEG);
+  // transformer cabinets in the wide gaps between the converters, toward the hull
+  for (const aDeg of [117.5, 156.5]) {
+    b.at(0, 0, 0, aDeg * DEG, () => {
+      for (const r of [19.5, 21.0, 22.5]) cabinet(c, 0, y, r, Math.PI / 2, 1.3, 2.4, 0.9, Math.round(r));
+      vessel(c, 0, y, 15.2, 0, 0.7, 2.6, M.paintWhite);
+    });
+  }
+  for (const [aDeg, side] of [
+    [70, 1],
+    [205, -1],
+  ] as const) {
+    b.at(0, 0, 0, aDeg * DEG, () => {
+      for (let r = 9.5; r < 23; r += 1.35) cabinet(c, side * 0.8, y, r, (side * Math.PI) / 2, 1.25, 2.6, 0.9, Math.round(r * 7));
+    });
+  }
+  // drive control in the bay between converters 2 and 3, looking out along them
+  const kd = polar(8.6, 156.5 * DEG, y);
+  console_(c, kd.x, y, kd.z, 156.5 * DEG + Math.PI, { w: 1.8, variant: 4, tall: true });
+  seat(c, ...polar(7.8, 156.5 * DEG, y).toArray(), 156.5 * DEG);
 
   // --- life support (205° .. 295°) ------------------------------------------
+  // tanks along the hull, air handlers and recyclers in front of them, ducts overhead
   for (let i = 0; i < 5; i++) {
-    const p = polar(21.5, (218 + i * 16) * DEG, y);
-    tank(c, p.x, y, p.z, 1.15, 4.4, M.paintWhite, M.lightGreen);
-    pipe(c, [V(p.x, y + 4.3, p.z), V(p.x, y + h - 0.5, p.z), polar(17.5, (218 + i * 16) * DEG, y + h - 0.5)], 0.14);
+    const a = (216 + i * 17) * DEG;
+    const p = polar(22.6, a, y);
+    tank(c, p.x, y, p.z, 1.35, 5.0, M.paintWhite, M.lightGreen);
+    pipe(c, [V(p.x, y + 4.9, p.z), V(p.x, top - 0.6, p.z), polar(19.5, a, top - 0.6)], 0.14);
+    if (i < 4) {
+      const q = polar(18.2, a + 8.5 * DEG, y);
+      b.at(q.x, y, q.z, a + 8.5 * DEG + Math.PI, () => {
+        // air handler: a white box with a fan grille and a duct up into the ceiling
+        b.add(rounded(2.2, 2.4, 1.6, 0.05, 2), M.shell, transform(0, 1.2, 0), { uv: "keep" });
+        b.add(new THREE.CylinderGeometry(0.7, 0.7, 0.05, 40), M.gunmetal, transform(0, 1.3, 0.8, 0, Math.PI / 2), k);
+        for (let j = 0; j < 6; j++) b.add(new THREE.BoxGeometry(1.3, 0.03, 0.02), M.trim, transform(0, 0.8 + j * 0.2, 0.83), k);
+        b.add(rounded(1.0, top - y - 2.4, 0.7, 0.04, 2), M.gunmetal, transform(0, 2.4 + (top - y - 2.4) / 2, -0.2), k);
+      });
+    }
   }
-  b.add(arcSlab(17.36, 17.64, 214 * DEG, 286 * DEG, y + h - 0.64, y + h - 0.36, 24), M.steel, undefined, { collide: false, uv: "keep" });
-  // bioreactor columns: glass tubes with a green glow
+  b.add(arcSlab(19.3, 20.3, 210 * DEG, 290 * DEG, top - 1.1, top - 0.5, 32), M.shell, undefined, k);
+  b.add(arcSlab(14.6, 15.4, 210 * DEG, 290 * DEG, top - 0.9, top - 0.45, 32), M.shell, undefined, k);
+  // bioreactor columns: glass tubes with a green glow, linked by a manifold
   for (let i = 0; i < 4; i++) {
-    const p = polar(13.5, (226 + i * 16) * DEG, y);
-    b.cyl(M.trim, 0.6, 0.7, 0.5, p.x, y, p.z, { segments: 20 });
-    b.cyl(M.trim, 0.62, 0.62, 0.3, p.x, y + 3.0, p.z, { collide: false, segments: 20 });
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 2.5, 20), M.lightGreen.clone());
-    col.position.set(p.x, y + 1.75, p.z);
+    const p = polar(12.8, (224 + i * 16) * DEG, y);
+    b.cyl(M.gunmetal, 0.62, 0.72, 0.45, p.x, y, p.z, { segments: 32 });
+    b.cyl(M.gunmetal, 0.64, 0.64, 0.35, p.x, y + 3.0, p.z, { collide: false, segments: 32 });
+    pipe(c, [V(p.x, y + 3.35, p.z), V(p.x, top - 0.7, p.z)], 0.1, M.steel);
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 2.5, 32), M.lightGreen.clone());
+    col.position.set(p.x, y + 1.7, p.z);
     col.name = "bioGlow";
     b.extra(col);
     glow.push(col);
-    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 2.5, 24, 1, true), M.glass);
-    tube.position.set(p.x, y + 1.75, p.z);
+    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.56, 2.55, 40, 1, true), M.glass);
+    tube.position.set(p.x, y + 1.72, p.z);
     tube.renderOrder = 4;
     b.extra(tube);
-    b.collider(new THREE.CylinderGeometry(0.6, 0.6, 3, 10), transform(p.x, y + 1.5, p.z));
+    b.collider(new THREE.CylinderGeometry(0.65, 0.65, 3, 10), transform(p.x, y + 1.5, p.z));
     s.lights.push({ deck: 3, position: V(p.x * 0.93, y + 2, p.z * 0.93), color: 0x58ff9a, intensity: 8, distance: 7 });
   }
-  const ld = polar(9.0, 250 * DEG, y);
+  arcPipe(c, 12.8, y + 0.3, 222 * DEG, 274 * DEG, 0.12, M.steel);
+  const ld = polar(8.6, 250 * DEG, y);
   console_(c, ld.x, y, ld.z, 250 * DEG + Math.PI, { w: 1.9, variant: 7, tall: true });
+  // water recyclers along the side walls
+  for (const [aDeg, side] of [
+    [205, 1],
+    [295, -1],
+  ] as const) {
+    b.at(0, 0, 0, aDeg * DEG, () => {
+      vessel(c, side * 1.4, y, 12.5, 0, 0.85, 4.2, M.shell);
+      for (const r of [16.2, 17.5]) cabinet(c, side * 0.8, y, r, (side * Math.PI) / 2, 1.2, 2.4, 0.9, Math.round(r * 3));
+    });
+  }
   // maintenance hatch to the ring bulge
   const hatch = polar(rf - 0.35, 250 * DEG, y);
   b.at(hatch.x, y, hatch.z, 250 * DEG + Math.PI, () => {
-    b.block(M.trim, 2.3, 2.6, 0.5, 0, 0, 0);
-    b.block(M.hullDark, 1.7, 2.2, 0.1, 0, 0.1, 0.26, 0, { collide: false });
-    b.add(new THREE.TorusGeometry(0.32, 0.045, 8, 20), M.steel, transform(0, 1.2, 0.36), { collide: false, uv: "keep" });
-    b.block(M.lightRed, 0.5, 0.06, 0.03, 0, 2.42, 0.26, 0, { collide: false, uv: "keep" });
+    b.block(M.gunmetal, 2.3, 2.6, 0.5, 0, 0, 0, 0, { uv: "keep" });
+    b.add(rounded(1.7, 2.2, 0.08, 0.06), M.shell, transform(0, 1.2, 0.26), k);
+    b.add(new THREE.TorusGeometry(0.32, 0.045, 10, 32), M.gunmetal, transform(0, 1.2, 0.34), k);
+    b.add(new THREE.BoxGeometry(0.5, 0.02, 0.01), M.lightRed, transform(0, 2.42, 0.28), k);
     kit.signs.plate(b, "RINGWULST", "Wartungsschacht · gesperrt", transform(0, 2.95, 0.26), 1.6, "warn");
   });
   for (const aDeg of [228, 272]) {
-    const p = polar(12, aDeg * DEG, y + h);
-    ceilingPanel(c, p.x, y + h, p.z, aDeg * DEG, 0.6, 3.0, M.lightCool);
-    lamp(s, d, 12, aDeg, { color: COOL, intensity: 40, distance: 16 });
-    lamp(s, d, 21, aDeg, { color: COOL, intensity: 40, distance: 16 });
+    const p = polar(11, aDeg * DEG, top);
+    ceilingPanel(c, p.x, top, p.z, aDeg * DEG, 0.4, 3.0, M.lightCool);
+    lamp(s, d, 11, aDeg, { color: COOL, intensity: 40, distance: 16 });
+    lamp(s, d, 20, aDeg, { color: COOL, intensity: 40, distance: 16 });
   }
   return { glow };
 }

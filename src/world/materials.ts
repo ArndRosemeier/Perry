@@ -86,8 +86,8 @@ function brushed(base: string, seed: number): THREE.CanvasTexture {
 export type Materials = ReturnType<typeof createMaterials>;
 
 export function createMaterials() {
-  const wall = panels({ cols: 2, rows: 2, base: "#b3b9bf", vary: 0.05, seamWidth: 4, seam: "rgba(40,48,58,0.55)", rivets: true, grain: 6, wear: 0.05, roughBase: 0.55, seed: 11 });
-  const wallBlue = panels({ cols: 2, rows: 2, base: "#5d7389", vary: 0.06, seamWidth: 4, seam: "rgba(15,22,30,0.6)", rivets: true, grain: 7, wear: 0.07, roughBase: 0.5, seed: 12 });
+  const wall = panels({ cols: 2, rows: 1, base: "#b3b9bf", vary: 0.035, seamWidth: 3, seam: "rgba(40,48,58,0.5)", grain: 6, wear: 0.05, roughBase: 0.55, seed: 11 });
+  const wallBlue = panels({ cols: 2, rows: 1, base: "#5d7389", vary: 0.04, seamWidth: 3, seam: "rgba(15,22,30,0.55)", grain: 7, wear: 0.07, roughBase: 0.5, seed: 12 });
   const ceiling = panels({ cols: 2, rows: 2, base: "#a4a9af", vary: 0.04, seamWidth: 3, seam: "rgba(60,66,74,0.5)", grain: 5, wear: 0.03, roughBase: 0.75, seed: 13 });
   const deck = panels({ cols: 4, rows: 4, base: "#4a4f56", vary: 0.07, seamWidth: 3, seam: "rgba(10,12,14,0.7)", grain: 12, wear: 0.12, roughBase: 0.62, seed: 14 });
   const hangarDeck = panels({ cols: 2, rows: 2, base: "#6c7178", vary: 0.06, seamWidth: 4, seam: "rgba(15,17,20,0.7)", grain: 12, wear: 0.16, roughBase: 0.5, seed: 15 });
@@ -98,7 +98,6 @@ export function createMaterials() {
   const containerBlue = ribbed("#3f5873", 32);
   const containerOrange = ribbed("#b5642a", 33);
   const steel = brushed("#9aa1a9", 41);
-  const darkSteel = brushed("#3a3e44", 42);
 
   const m = {
     // interior
@@ -107,13 +106,17 @@ export function createMaterials() {
     ceiling: std("ceiling", { ...ceiling, bumpScale: 1, roughness: 1, metalness: 0 }, 2.4),
     deck: std("deck", { ...deck, bumpScale: 1.2, roughness: 1, metalness: 0.2 }, 3.2),
     hangarDeck: std("hangarDeck", { ...hangarDeck, bumpScale: 1.2, roughness: 1, metalness: 0.3 }, 4),
-    trim: std("trim", { map: darkSteel, color: "#ffffff", roughness: 0.45, metalness: 0.7 }, 1.5),
+    trim: std("trim", { color: "#30363d", roughness: 0.36, metalness: 0.72 }, 1.5),
     steel: std("steel", { map: steel, roughness: 0.35, metalness: 0.85 }, 1.5),
     chrome: std("chrome", { color: "#cfd4da", roughness: 0.15, metalness: 1 }),
-    consoleBody: std("consoleBody", { map: brushed("#737b85", 43), roughness: 0.5, metalness: 0.5 }, 1.2),
-    consoleTop: std("consoleTop", { color: "#16191d", roughness: 0.25, metalness: 0.6 }),
+    consoleBody: std("consoleBody", { color: "#3a4049", roughness: 0.42, metalness: 0.55 }, 1.2),
+    consoleTop: std("consoleTop", { color: "#0b0e12", roughness: 0.08, metalness: 0.2, envMapIntensity: 1.4 }),
+    // the modern fit-out: satin white composite shells over dark gunmetal frames
+    shell: std("shell", { color: "#dfe4e9", roughness: 0.32, metalness: 0.05, envMapIntensity: 1.2 }),
+    gunmetal: std("gunmetal", { color: "#2a2f36", roughness: 0.35, metalness: 0.75 }),
+    cushion: std("cushion", { color: "#2b3440", roughness: 0.78, metalness: 0 }),
     rubber: std("rubber", { color: "#1c1e21", roughness: 0.9, metalness: 0 }),
-    seat: std("seat", { color: "#25354a", roughness: 0.85, metalness: 0 }),
+    seat: std("seat", { color: "#2b3440", roughness: 0.78, metalness: 0 }),
     fabric: std("fabric", { color: "#8a8f96", roughness: 0.95, metalness: 0 }),
     fabricBlue: std("fabricBlue", { color: "#2f4a68", roughness: 0.95, metalness: 0 }),
     tableTop: std("tableTop", { color: "#e2e4e6", roughness: 0.35, metalness: 0.1 }),
