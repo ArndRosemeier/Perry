@@ -30,14 +30,20 @@ export const SHOTS = [
   { name: "pad2", t: 40, view: [-80, 8, -5, -120, 4, -35] },
   { name: "depot", t: 50, view: [80, 10, -105, 70, 3, -140] },
   { name: "platforms", t: 80, view: [-180, 40, -160, -330, 5, -420] },
-  { name: "shipLift", t: 40, ship: 0, from: [6, 2, 118] },
-  { name: "shipOver", t: 100, ship: 0, from: [20, 1.7, 96] },
-  { name: "shipOver2", t: 125, ship: 0, from: [20, 1.7, 96] },
-  { name: "shipOverWide", t: 112, view: [20, 1.7, 96, 30, 120, -60], fov: 75 },
-  { name: "shipLand", t: 225, ship: 0, from: [-150, 2, 90] },
-  { name: "cruiser", t: 300, ship: 1, from: [6, 2, 118] },
-  { name: "ship", t: 160, at: [6, 0.05, 118, 180 * D, 180 * D, -0.45, 4.2] },
-  { name: "shipUp", t: 205, view: [10, 2, 90, 40, 300, 0] },
+  // the heavy cruiser: rises 25-61 s, hovers, climbs 69-117 s, gone, falls onto field b 147-195 s, settles
+  { name: "shipStand", t: 20, ship: 0, from: [300, 3, -120] },
+  { name: "shipDust", t: 33, view: [400, 3, -170, 560, 25, -330] },
+  { name: "shipRise", t: 55, ship: 0, from: [6, 2, 118] },
+  { name: "shipBurn", t: 74, ship: 0, from: [330, 60, -170] },
+  { name: "shipClimb", t: 84, ship: 0, from: [6, 2, 118] },
+  { name: "shipClimb2", t: 96, ship: 0, from: [6, 2, 118] },
+  { name: "vortex", t: 104, vortex: 0, from: [100, 2, 0], fov: 75 },
+  { name: "vortex2", t: 128, vortex: 0, from: [100, 2, 0], fov: 75 },
+  { name: "shipFall", t: 178, ship: 0, from: [6, 2, 118] },
+  { name: "shipFall2", t: 192, ship: 0, from: [-300, 2, 150] },
+  { name: "shipSettle", t: 222, ship: 0, from: [-300, 2, 150] },
+  { name: "cruiser", t: 300, ship: 1, from: [250, 2, 330] },
+  { name: "gleiter", t: 60, view: [6, 1.7, 100, 120, 95, -200], fov: 70 },
 ];
 
 const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
@@ -58,7 +64,10 @@ for (const s of shots) {
     else p.teleport(6, 0.05, 118, Math.PI);
     const dt = s.t - now;
     if (dt > 0) p.advance(dt, 1 / 30);
-    if (s.ship !== undefined) {
+    if (s.vortex !== undefined) {
+      const q = p.world.traffic.ships[s.vortex].vortexAt;
+      p.view(...s.from, q.x, q.y, q.z, s.fov ?? 58);
+    } else if (s.ship !== undefined) {
       const q = p.world.traffic.ships[s.ship].position;
       const d = p.world.traffic.ships[s.ship].d;
       p.view(...s.from, q.x, q.y + d / 2, q.z, s.fov ?? 58);

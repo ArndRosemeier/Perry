@@ -301,6 +301,58 @@ function terminal(c: Ctx): void {
   });
 }
 
+/** One tower of the city round the port: where it stands, how big, and its random look. */
+export interface Tower {
+  x: number;
+  z: number;
+  w: number;
+  h: number;
+  kind: number;
+  near: boolean;
+  glass: number;
+  blue: boolean;
+  turn: number;
+  lines?: string[];
+  dark?: boolean;
+}
+
+/**
+ * Where the city's towers stand. Drawn from the port's random stream in the order the city
+ * has always used it, so the skyline stays the same; the flight paths are checked against it.
+ */
+export function cityTowers(rng = new Rng(2040)): Tower[] {
+  const out: Tower[] = [];
+  const tower = (x: number, z: number, w: number, h: number, kind: number, near = false) => {
+    const t: Tower = { x, z, w, h, kind, near, glass: rng.int(0, 2), blue: rng.chance(0.75), turn: rng.next() * TAU };
+    if (near) {
+      t.lines = rng.chance(0.5) ? ["TERRANIA", "SOLARE RESIDENZ"] : ["TERRANIA", "RAUMHAFEN"];
+      t.dark = rng.chance(0.5);
+    }
+    out.push(t);
+  };
+  // the skyline: rings of towers around the port, thinner toward the open apron in front of the ship
+  for (let i = 0; i < 230; i++) {
+    const a = rng.next() * TAU;
+    const r = rng.range(900, 2600);
+    const x = Math.sin(a) * r;
+    const z = Math.cos(a) * r;
+    if (Math.hypot(x - GIANT.x, z - GIANT.z) < GIANT.radius + 260) continue;
+    tower(x, z, rng.range(40, 110), rng.range(120, 620) * (r / 1500), rng.int(0, 2), r < 1300);
+  }
+  // landmark towers flanking the view, as in the reference picture
+  tower(-300, 330, 90, 420, 0, true);
+  tower(360, 260, 70, 360, 1, true);
+  tower(250, -420, 80, 300, 2, true);
+  return out;
+}
+
+/** How far a tower reaches out from its axis, and up to its beacon (m). */
+export function towerExtent(t: Tower): { r: number; top: number } {
+  if (t.kind === 0) return { r: t.w * 0.6, top: t.h * 1.3 };
+  if (t.kind === 1) return { r: t.w * 0.96, top: t.h * 1.25 };
+  return { r: t.w * 0.74, top: t.h * 1.2 };
+}
+
 /** The city: white towers with glazed office floors, Terran-blue bands, banners and beacons. */
 function city(c: Ctx, rng: Rng): void {
   const { b, M } = c;
@@ -314,10 +366,10 @@ function city(c: Ctx, rng: Rng): void {
   const orange = new THREE.MeshStandardMaterial({ name: "portOrange", color: "#e07a1f", roughness: 0.45, metalness: 0.1 });
   const beacon = new THREE.MeshStandardMaterial({ name: "beacon", color: "#000000", emissive: "#ff3020", emissiveIntensity: 4 });
   const o = { collide: false, uvScale: 14 } as const;
-  const tower = (x: number, z: number, w: number, h: number, kind: number, near = false) => {
-    const glass = facades[rng.int(0, 2)]!;
-    const accent = rng.chance(0.75) ? blue : orange;
-    b.at(x, 0, z, rng.next() * TAU, () => {
+  const tower = ({ x, z, w, h, kind, near, glass: gi, blue: isBlue, turn, lines, dark }: Tower) => {
+    const glass = facades[gi]!;
+    const accent = isBlue ? blue : orange;
+    b.at(x, 0, z, turn, () => {
       if (kind === 0) {
         // slab: a glazed body in a white frame, a crown and a mast
         b.block(M.white, w, h, w * 0.55, 0, 0, 0, 0, o);
@@ -353,7 +405,7 @@ function city(c: Ctx, rng: Rng): void {
         // a banner down one face, as on the reference towers
         const bw = w * 0.42;
         const bh = h * 0.28;
-        const tex = banner(rng.chance(0.5) ? ["TERRANIA", "SOLARE RESIDENZ"] : ["TERRANIA", "RAUMHAFEN"], 256, Math.round((256 * bh) / bw), rng.chance(0.5));
+        const tex = banner(lines!, 256, Math.round((256 * bh) / bw), dark!);
         const mesh = new THREE.Mesh(new THREE.PlaneGeometry(bw, bh), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 }));
         const front = kind === 1 ? w * 0.5 * 0.85 + 0.6 : kind === 0 ? w * 0.3 + 0.6 : w * 0.52 + 0.4;
         mesh.position.set(0, h * (kind === 1 ? 0.5 : 0.62), front);
@@ -361,19 +413,7 @@ function city(c: Ctx, rng: Rng): void {
       }
     });
   };
-  // the skyline: rings of towers around the port, thinner toward the open apron in front of the ship
-  for (let i = 0; i < 230; i++) {
-    const a = rng.next() * TAU;
-    const r = rng.range(900, 2600);
-    const x = Math.sin(a) * r;
-    const z = Math.cos(a) * r;
-    if (Math.hypot(x - GIANT.x, z - GIANT.z) < GIANT.radius + 260) continue;
-    tower(x, z, rng.range(40, 110), rng.range(120, 620) * (r / 1500), rng.int(0, 2), r < 1300);
-  }
-  // landmark towers flanking the view, as in the reference picture
-  tower(-300, 330, 90, 420, 0, true);
-  tower(360, 260, 70, 360, 1, true);
-  tower(250, -420, 80, 300, 2, true);
+  for (const t of cityTowers(rng)) tower(t);
 }
 
 function giant(b: Builder, c: Ctx): void {

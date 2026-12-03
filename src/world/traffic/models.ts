@@ -195,11 +195,11 @@ export function sphereShip(c: Ctx, d: number): void {
   ring.computeVertexNormals();
   cylinderUv(ring, R * 0.12);
   b.add(ring, M.hullDark, transform(0, R, 0), { uv: "keep" });
-  const n = d >= 150 ? 16 : 12;
-  for (let i = 0; i < n; i++) {
-    const a = (i + 0.5) * (TAU / n);
-    b.rod(M.trim, polar(R * 1.05, a, R), polar(R * 1.1, a, R), R * 0.035, { segments: 16, r2: R * 0.04 });
-    b.rod(M.lightAmber, polar(R * 1.098, a, R), polar(R * 1.104, a, R), R * 0.022, { segments: 14 });
+  // impulse nozzles: pushing sideways out of the ring's face, and down-and-out under it
+  for (const nz of sphereNozzles(d)) {
+    const inner = nz.pos.clone().addScaledVector(nz.dir, -R * 0.05);
+    b.rod(M.trim, inner, nz.pos, R * (nz.kind === "lift" ? 0.03 : 0.035), { segments: 16, r2: R * (nz.kind === "lift" ? 0.036 : 0.04) });
+    b.rod(M.lightAmber, nz.pos.clone().addScaledVector(nz.dir, -R * 0.004), nz.pos.clone().addScaledVector(nz.dir, R * 0.002), R * 0.02, { segments: 14 });
   }
   // the pole gun's dome and a ring of lamps round the lower pole
   b.sphere(M.hullDark, R * 0.12, 0, d - R * 0.03, 0, { segments: 24, scale: [1, 0.55, 1] });
@@ -207,6 +207,30 @@ export function sphereShip(c: Ctx, d: number): void {
     const p = polar(R * 0.25, (i * TAU) / 12, R - Math.sqrt(R * R - (R * 0.25) ** 2) - 0.2);
     b.sphere(M.lightWarm, R * 0.012, p.x, p.y, p.z, { segments: 10 });
   }
+}
+
+/** One impulse nozzle of a sphere ship, in its frame (lower pole at the origin): mouth and the way its jet points. */
+export interface Nozzle {
+  pos: THREE.Vector3;
+  dir: THREE.Vector3;
+  /** "side" pushes the ship sideways, "lift" up (and a little inward). */
+  kind: "side" | "lift";
+}
+
+/** A sphere ship's nozzles round its ring: as many side as lift nozzles, alternating. */
+export function sphereNozzles(d: number): Nozzle[] {
+  const R = d / 2;
+  const n = d >= 150 ? 16 : 12;
+  const out: Nozzle[] = [];
+  const down = new THREE.Vector3();
+  for (let i = 0; i < n; i++) {
+    const a = (i + 0.5) * (TAU / n);
+    out.push({ pos: polar(R * 1.104, a, R), dir: new THREE.Vector3(Math.sin(a), 0, Math.cos(a)), kind: "side" });
+    const b = i * (TAU / n);
+    down.set(Math.sin(b) * 0.36, -1, Math.cos(b) * 0.36).normalize();
+    out.push({ pos: polar(R * 1.035, b, R * 0.93), dir: down.clone(), kind: "lift" });
+  }
+  return out;
 }
 
 /** Height of a sphere ship's lower pole over the ground while it stands on its legs. */

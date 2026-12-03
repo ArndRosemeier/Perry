@@ -81,9 +81,10 @@ export class JetPad {
     this.leg = jetLeg(d);
     const far = (dir: number, dist: number, y: number) => new THREE.Vector3(pad.x + Math.sin(dir) * dist, y, pad.z + Math.cos(dir) * dist);
     const hover = new THREE.Vector3(pad.x, this.leg + 42, pad.z);
-    this.from = [far(inDir, 2600, 520), far(inDir, 1100, 260), far(inDir, 160, 70), hover];
+    // in high over the city's towers, down steeply over the open port
+    this.from = [far(inDir, 2600, 1700), far(inDir, 900, 900), far(inDir, 320, 340), hover];
     const up = new THREE.Vector3(pad.x, this.leg + 48, pad.z);
-    this.to = [up, far(outDir, 120, 90), far(outDir, 900, 330), far(outDir, 2800, 900)];
+    this.to = [up, far(outDir, 110, 240), far(outDir, 800, 900), far(outDir, 2800, 2000)];
   }
 
   /** Whether the jet stands on the pad (legs down, may be serviced). */

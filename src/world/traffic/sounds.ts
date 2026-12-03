@@ -78,7 +78,8 @@ export function trafficSounds(traffic: Traffic, robots: () => readonly Robot[]):
       sh.o.position.copy(s.position);
       sh.roar.set({ volume: s.thrust > 0 ? 0.45 + 0.55 * s.thrust : 0 });
       const ref = sh.big ? 170 : 110;
-      if (sh.thrust === 0 && s.thrust > 0) {
+      // (not when it reappears high in the sky to come down)
+      if (sh.thrust === 0 && s.thrust > 0 && s.position.y - s.clearance < 30) {
         sound.play("ship_takeoff", s.position, { ...OUT, ref, volume: 1, rate: sh.big ? 0.8 : 0.92 });
         sh.landing = false;
       }

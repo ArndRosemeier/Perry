@@ -7,21 +7,18 @@ import { Fleet } from "./fleet";
 import { pose } from "./fleet";
 import { type Body, type Job, Vehicle, type VehicleSpec } from "./ground";
 import { JET_TIMES, JetPad } from "./jets";
-import { TRAILER, cargoBox, fuelBowser, gleiter, jetParts, model, platform, sphereClearance, sphereShip, sphereShipLegs, trailer, tug } from "./models";
+import { TRAILER, cargoBox, fuelBowser, gleiter, jetParts, model, platform, sphereClearance, sphereNozzles, sphereShip, sphereShipLegs, trailer, tug } from "./models";
 import { Path } from "./path";
 import { paintRoads, stand } from "./roads";
+import { PADS, SHIP_FIELDS, SHIPS } from "./airspace";
+import { ShipFx } from "./shipfx";
 import { AirLanes, SphereShip } from "./sky";
 import { stagingSlot } from "./robots";
 import { serviceCar } from "../vehicles";
 
-/** The two pads where Space-Jets come and go, and the fields of the big ships far off. */
-export const PADS = [
-  { id: "pad1", x: 125, z: -25, heading: -90 * DEG, phase: 12, inDir: 70 * DEG, outDir: 150 * DEG },
-  { id: "pad2", x: -120, z: -35, heading: 90 * DEG, phase: 125, inDir: -100 * DEG, outDir: -30 * DEG },
-];
-const SHIP_FIELDS = { a: new THREE.Vector3(650, 0, -420), b: new THREE.Vector3(-380, 0, 480), c: new THREE.Vector3(480, 0, 650), d: new THREE.Vector3(-860, 0, 120) };
+export { PADS, SHIP_FIELDS };
 /** Size the sphere ship model is built at; the ships are drawn scaled from it. */
-const SHIP_MODEL = 100;
+export const SHIP_MODEL = 100;
 const JET_D = 30;
 const DEPOT = { x0: 46, x1: 94, z0: -176, z1: -140, h: 11, door0: 61, door1: 79, doorH: 7.5 };
 
@@ -134,35 +131,6 @@ function liftGlow(radius: number): THREE.Mesh {
   return m;
 }
 
-/** The glow of a big ship in flight: its ring of engines and the field under its pole. */
-function shipGlow(d: number): THREE.Group {
-  const g = new THREE.Group();
-  const R = d / 2;
-  const disc = liftGlow(R * 0.62);
-  disc.rotation.x = -Math.PI / 2;
-  disc.position.y = -R * 0.02;
-  disc.userData.glow = 0.75;
-  g.add(disc);
-  const glowTex = radialSpot("rgba(255,200,130,1)", "rgba(255,120,40,0)");
-  const n = 12;
-  for (let i = 0; i < n; i++) {
-    const a = (i + 0.5) * (TAU / n);
-    // a glowing plume at each nozzle, seen from any side (two crossed planes)
-    const s = new THREE.Group();
-    for (const turn of [0, Math.PI / 2]) {
-      const q = new THREE.Mesh(new THREE.PlaneGeometry(R * 0.34, R * 0.2), new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
-      q.rotation.x = turn;
-      q.userData.glow = 0.9;
-      s.add(q);
-    }
-    s.position.set(Math.sin(a) * R * 1.14, R, Math.cos(a) * R * 1.14);
-    s.rotation.y = a + Math.PI / 2;
-    g.add(s);
-  }
-  g.traverse((n) => (n.frustumCulled = false));
-  return g;
-}
-
 /** The cargo work at the Korvette, shared by the train and the robots. */
 export interface CargoState {
   tug: Vehicle;
@@ -204,7 +172,9 @@ export class Traffic {
   private readonly platformFleets: { loaded: Fleet; empty: Fleet };
   readonly ships: SphereShip[] = [];
   private readonly shipFleets: { hull: Fleet; legs: Fleet };
-  private readonly shipGlows: THREE.Group[] = [];
+  private readonly shipFx: ShipFx[] = [];
+  /** Where the player was last (for the haze on far things). */
+  private readonly viewer = new THREE.Vector3();
   readonly air: AirLanes;
   private readonly gleiter: Fleet[];
   private readonly reservations = new Map<string, Vehicle>();
@@ -347,15 +317,13 @@ export class Traffic {
     this.platformPath = new Path(loop, 14, 1.2);
     for (let i = 0; i < 4; i++) this.platforms.push({ s: (i / 4) * this.platformPath.length });
 
-    // big ships: a heavy cruiser and a light cruiser shuttling between the far fields, low over the port
-    const f = SHIP_FIELDS;
-    this.ships.push(new SphereShip(200, sphereClearance(200), f.a, f.b, [new THREE.Vector3(330, 210, -280), new THREE.Vector3(60, 190, -70), new THREE.Vector3(-200, 200, 200)], 95));
-    this.ships.push(new SphereShip(100, sphereClearance(100), f.c, f.d, [new THREE.Vector3(250, 240, 380), new THREE.Vector3(-200, 260, 260), new THREE.Vector3(-640, 220, 160)], 300, 90));
-    for (const s of this.ships) {
-      const g = shipGlow(SHIP_MODEL);
-      this.shipGlows.push(g);
-      this.object.add(g);
-      void s;
+    // big ships: a heavy and a light cruiser, each going to orbit from one field and coming back down to the other
+    const nozzles = sphereNozzles(SHIP_MODEL);
+    for (const s of SHIPS) this.ships.push(new SphereShip(s.d, sphereClearance(s.d), s.from, s.to, s.phase, s.stand, nozzles));
+    for (const _s of this.ships) {
+      const fx = new ShipFx(SHIP_MODEL, nozzles);
+      this.shipFx.push(fx);
+      this.object.add(fx.object);
     }
     this.air = new AirLanes(9);
   }
@@ -367,6 +335,7 @@ export class Traffic {
   update(dt: number, player: THREE.Vector3): void {
     this.time += dt;
     const t = this.time;
+    this.viewer.copy(player);
     // who stands where this frame
     const bodies = this.bodies;
     bodies.length = 0;
@@ -456,7 +425,8 @@ export class Traffic {
     // big ships
     this.ships.forEach((s, i) => {
       s.update(t);
-      s.draw(this.shipFleets.hull, this.shipFleets.legs, SHIP_MODEL, this.shipGlows[i]!);
+      s.draw(this.shipFleets.hull, this.shipFleets.legs, SHIP_MODEL);
+      this.shipFx[i]!.update(s, t, this.viewer);
     });
     this.air.update(t, this.gleiter);
     for (const f of this.fleets) f.end();
