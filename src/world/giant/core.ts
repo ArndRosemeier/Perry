@@ -327,7 +327,10 @@ function buildZentrale(c: GCtx) {
   b.add(col, G.bulkhead, undefined, { uv: "keep" });
   for (const h of [6.1, 9.5]) b.add(arcSlab(Z_CORE + 0.95, Z_CORE + 1.15, 0, TAU, y + h, y + h + 0.12, 96), M.lightCool, undefined, K);
   // the commander's podium: a raised ring at the column with three seats facing +Z
-  b.add(arcSlab(Z_CORE + 1.0, Z_CORE + 6.5, -50 * DEG, 50 * DEG, y, y + 0.6, 40), M.consoleBody, undefined, { uvScale: 2 });
+  // (the doorway at 0° opens onto it: a step up from the floor, then the podium, both easy strides)
+  b.add(arcSlab(Z_CORE + 1.8, Z_CORE + 6.5, -50 * DEG, 50 * DEG, y, y + 0.3, 40), M.consoleBody, undefined, { uvScale: 2 });
+  b.add(arcSlab(Z_CORE + 2.4, Z_CORE + 6.5, -50 * DEG, 50 * DEG, y + 0.3, y + 0.6, 40), M.consoleBody, undefined, { uvScale: 2 });
+  b.add(arcSlab(Z_CORE + 1.79, Z_CORE + 1.8, -50 * DEG, 50 * DEG, y + 0.12, y + 0.18, 40), M.lightCyan, undefined, K);
   b.add(arcSlab(Z_CORE + 6.4, Z_CORE + 6.55, -50 * DEG, 50 * DEG, y + 0.6, y + 0.62, 40), M.lightCyan, undefined, K);
   for (let i = -1; i <= 1; i++) {
     const a = i * 22 * DEG;

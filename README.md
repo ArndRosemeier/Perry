@@ -80,7 +80,22 @@ adds a deck. The shaft opens at the lower pole, so the field also lifts you from
   `?at=<stop>` starts at a stop (`lock`, `jets`, `boats`, `kalup`, `zentrale`, `fighters`,
   `crew`, `gun`).
 
-The player is the only thing that moves, for now.
+- **Traffic** (`src/world/traffic/`): the port works around the player, no people yet.
+  - Service cars, a cargo train and two fuel bowsers drive two-lane service roads (on the yellow
+    taxi lines, keeping right) between stands, on duty rosters out of the depot hall (Fahrzeughof,
+    east of the field). They slow for bends, keep their distance and stop for whatever is in their
+    lane, the player included, and they push the player aside rather than drive through them.
+  - Robot ground crew (Actors characters made robots, loaded after the game starts): two unload
+    the cargo train at the Korvette's ramp, one carries the boxes up the ramp into the loading
+    room, one per Space-Jet pad comes down the ramp and inspects the legs, two check the parked jets.
+  - Two Space-Jet pads east and west of the field: a jet comes in from far off, hovers, sets
+    down, opens its ramp, is fuelled by a bowser, then lifts off, draws its legs in and leaves.
+  - Antigrav cargo platforms ferry containers from the depot up the TERRANIA's ramp into its lock.
+  - A 200 m heavy cruiser and a 100 m light cruiser lift off from far fields, cross low over the
+    port with their engines glowing and land on the other side; Gleiter fly the city's air lanes.
+  - Everything runs on the game clock and is instanced (one draw call per material and kind).
+    `?norobots` leaves the robots out. `node scripts/traffic-shots.mjs` shoots the traffic at
+    given moments (`perry.view(...)` gives a free camera).
 
 ## Sources for the ship
 

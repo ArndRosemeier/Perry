@@ -12,6 +12,7 @@ import { buildSpaceport } from "./spaceport";
 import type { Belt } from "../engine/belt";
 import { type Giant, buildGiant } from "./giant";
 import { MAIN_SHAFT } from "./giant/layout";
+import { Traffic, buildTrafficStatics } from "./traffic";
 
 export interface World {
   scene: THREE.Group;
@@ -26,6 +27,8 @@ export interface World {
   giant: Giant;
   /** Moving walkways (the list changes as the big ship's cells come and go). */
   belts: Belt[];
+  /** Everything that moves on the port and in its sky. */
+  traffic: Traffic;
 }
 
 export function buildWorld(): World {
@@ -37,6 +40,7 @@ export function buildWorld(): World {
 
   const port = new Builder();
   const belts = buildSpaceport({ b: port, M, kit });
+  buildTrafficStatics({ b: port, M, kit });
   const portBuilt = port.build("spaceport");
   scene.add(portBuilt.group);
   if (portBuilt.collision) collisions.push(portBuilt.collision);
@@ -75,5 +79,6 @@ export function buildWorld(): World {
   const merged = mergeGeometries(collisions, false)!;
   const collision = new CollisionWorld(merged);
   const giant = buildGiant(M, kit, collision, lights, belts);
-  return { scene, korvette, collision, shafts: [SHAFT, MAIN_SHAFT], lights, interior, materials: M, giant, belts };
+  const traffic = new Traffic({ b: new Builder(), M, kit });
+  return { scene, korvette, collision, shafts: [SHAFT, MAIN_SHAFT], lights, interior, materials: M, giant, belts, traffic };
 }
