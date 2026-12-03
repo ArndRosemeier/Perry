@@ -42,6 +42,7 @@ export class InstanceSet {
     world?: THREE.Matrix4,
   ) {
     this.object.name = name;
+    this.object.userData.instanceSet = this;
     const n = matrices.length;
     this.chosen = new Int16Array(n).fill(-2);
     // the bounding sphere of the most detailed level stands for all levels

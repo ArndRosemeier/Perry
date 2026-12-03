@@ -35,8 +35,9 @@ fails too, a simple stand-in figure is used.
 | --- | --- |
 | `W` `A` `S` `D` | walk |
 | `Shift` | run |
+| `Space` | jump (in an antigrav shaft: up) |
 | mouse | look (click to capture the mouse, `Esc` frees it); wheel changes the distance |
-| `Space` / `E` | in an antigrav shaft: up |
+| `E` | in an antigrav shaft: up (as `Space`) |
 | `C` / `Q` | in an antigrav shaft: down |
 | `0` to `6` | in an antigrav shaft: straight to that level |
 
@@ -124,6 +125,12 @@ reactors) are GPU instances with per-instance frustum culling and a far level of
 (`src/engine/instances.ts`), and big halls are split into chunks so the renderer culls by
 sector. `?nocull` switches portal culling off for comparison; `node scripts/giant-shots.mjs`
 takes screenshots inside the ship and logs draw calls and triangles.
+
+`node scripts/zfight.mjs` looks for z-fighting in the whole scene (every cell built, instanced
+copies expanded): faces of different materials that lie in one plane and overlap. Run it after
+adding geometry; faces facing into a ceiling slab or resting on a floor are hidden and can be
+ignored. Keep a deliberate offset (a few millimetres) between a decal, trim or screen and the
+face it sits on.
 
 For debugging, `window.perry` offers `teleport`, `local` (a point in the big ship), `goto`, `advance`, `pause`, `state` and `stats`; URL switches:
 `?skip` (no start screen), `?quality=low`, `?noactor`, `?pack=<manifest url>`.

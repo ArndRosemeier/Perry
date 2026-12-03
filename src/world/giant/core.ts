@@ -153,7 +153,7 @@ function buildKalup(c: GCtx) {
   for (const h of [14, 28, 42]) {
     const cy = y + h;
     b.add(arcSlab(ring + 8.5, ring + 12, 0, TAU, cy - 0.25, cy, 120), M.deck, undefined, { uvScale: 2, collide: false });
-    b.add(arcSlab(ring + 8.4, ring + 8.6, 0, TAU, cy - 0.6, cy, 120), M.trim, undefined, K);
+    b.add(arcSlab(ring + 8.4, ring + 8.6, 0, TAU, cy - 0.6, cy + 0.02, 120), M.trim, undefined, K);
     for (let i = 0; i < 24; i++) {
       const a = i * 15 * DEG;
       b.rod(G.girder, polar(ring + 12, a, cy - 0.3), polar(K_WALL - 0.4, a, cy - 4), 0.18, { segments: 6 });
@@ -325,7 +325,7 @@ function buildZentrale(c: GCtx) {
   const col = arcSlab(Z_CORE + 0.5, Z_CORE + 1.0, 0, TAU, y + 6, GCY + Z_R, 96);
   cylinderUv(col, 3);
   b.add(col, G.bulkhead, undefined, { uv: "keep" });
-  for (const h of [6, 9.5]) b.add(arcSlab(Z_CORE + 0.95, Z_CORE + 1.15, 0, TAU, y + h, y + h + 0.12, 96), M.lightCool, undefined, K);
+  for (const h of [6.1, 9.5]) b.add(arcSlab(Z_CORE + 0.95, Z_CORE + 1.15, 0, TAU, y + h, y + h + 0.12, 96), M.lightCool, undefined, K);
   // the commander's podium: a raised ring at the column with three seats facing +Z
   b.add(arcSlab(Z_CORE + 1.0, Z_CORE + 6.5, -50 * DEG, 50 * DEG, y, y + 0.6, 40), M.consoleBody, undefined, { uvScale: 2 });
   b.add(arcSlab(Z_CORE + 6.4, Z_CORE + 6.55, -50 * DEG, 50 * DEG, y + 0.6, y + 0.62, 40), M.lightCyan, undefined, K);
@@ -424,9 +424,9 @@ function buildCorridor(c: GCtx) {
     b.block(M.wall, 0.5, h, len, s * (half + 0.25), y, zc, 0, { uvScale: 2.4 });
     // a lit rail along each wall, and wall panels every 12 m
     b.block(M.trim, 0.12, 0.2, len, s * (half - 0.06), y + 1.0, zc, 0, K);
-    b.block(M.lightCool, 0.04, 0.05, len - 1, s * (half - 0.1), y + 1.05, zc, 0, K);
+    b.block(M.lightCool, 0.04, 0.05, len - 1, s * (half - 0.115), y + 1.05, zc, 0, K);
     for (let z = r0 + 8; z < r1 - 6; z += 12) {
-      b.add(rounded(0.1, 2.6, 4.4, 0.03), M.gunmetal, transform(s * (half - 0.04), y + 2.3, z), K);
+      b.add(rounded(0.1, 2.6, 4.4, 0.03), M.gunmetal, transform(s * (half - 0.04), y + 2.35, z), K);
       b.add(new THREE.BoxGeometry(0.02, 0.05, 4.2), M.lightCool, transform(s * (half - 0.1), y + 3.55, z), K);
       if (Math.round(z) % 36 === 8) c.kit.screens.quad(b, 1.6, 1.0, transform(s * (half - 0.09), y + 2.4, z, -s * Math.PI / 2), 9 + (Math.round(z) % 5));
     }
@@ -536,7 +536,7 @@ function buildEngines(c: GCtx) {
     const face = arcSlab(walk1, walk1 + 0.6, a0, a1, bay, y - 0.6, 24);
     cylinderUv(face, 3);
     cc.b.add(face, G.bulkhead, undefined, { uv: "keep" });
-    cc.b.add(arcSlab(walk1 - 0.2, walk1 + 0.7, a0, a1, y - 0.7, y, 24), M.trim, undefined, K);
+    cc.b.add(arcSlab(walk1 - 0.2, walk1 + 0.7, a0, a1, y - 0.7, y + 0.02, 24), M.trim, undefined, K);
     ringCeiling(cc, top, r0 + 0.8, r1, a0, a1, { girderEvery: 4 * DEG, girderH: 2, ringEvery: 30 });
     const outer = arcSlab(r1, r1 + 1, a0, a1, bay, top, 30);
     cylinderUv(outer, 4);

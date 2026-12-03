@@ -456,7 +456,7 @@ function buildRing(c: GCtx) {
     const p1 = polar(CAB_OUT, a, y);
     b.add(new THREE.BoxGeometry(0.15, CH, p0.distanceTo(p1)), M.wall, transform((p0.x + p1.x) / 2, y + CH / 2, (p0.z + p1.z) / 2, a), { uvScale: 2 });
   }
-  b.add(arcSlab(RING_OUT + 0.6, CAB_OUT, SICKBAY.a0, SICKBAY.a1, y + 0.005, y + 0.02, 32), M.paintWhite, undefined, K);
+  b.add(arcSlab(RING_OUT + 0.6, CAB_OUT, SICKBAY.a0, SICKBAY.a1, y + 0.003, y + 0.014, 32), M.paintWhite, undefined, K);
   const ma = (SICKBAY.a0 + SICKBAY.a1) / 2;
   const mp = polar(RING_OUT + 2.4, ma + 4 * DEG, y);
   console_(c, mp.x, y, mp.z, ma, { w: 1.6, variant: 3 });
@@ -510,9 +510,9 @@ function buildGun(c: GCtx) {
   }
   drum(c, CORE + 0.75, 0.5, y, y + 4.6, 0, TAU, G.bulkhead, DOORS);
   // the lobby's roof as a plinth for the gun
-  b.add(arcSlab(0, CORE + 1, 0, TAU, y + 4.6, y + 5.2, 96), M.trim, undefined, { uv: "keep" });
+  b.add(arcSlab(0, CORE + 1, 0, TAU, y + 5.2, y + 5.5, 96), M.trim, undefined, { uv: "keep" });
   // the gun: a turret ring round the shaft's top, the breech above it, the barrel to the pole
-  const base = y + 5.2;
+  const base = y + 5.5;
   b.cyl(G.machineDark, 11, 13, 2.2, 0, base, 0, { segments: 64 });
   b.cyl(M.trim, 11.2, 11.2, 0.3, 0, base + 2.2, 0, { segments: 64, collide: false });
   b.cyl(G.machine, 8.5, 10.5, 4.2, 0, base + 2.4, 0, { segments: 64 });

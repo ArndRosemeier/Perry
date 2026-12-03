@@ -164,9 +164,10 @@ export function buildExterior(c: Ctx): { hull: THREE.Mesh; clip: THREE.Plane[] }
     for (let z = z0 - 0.55; z <= cutZ + 0.3; z += 0.4) pts.push([z, hullUnderside(Math.hypot(z, cheekOuter)) - lip]);
     pts.push([cutZ + 0.3, RAMP.cutY + 0.15]);
     pts.push([10.6, RAMP.cutY + 0.15]);
-    pts.push([10.6, y0]);
-    pts.push([z0 - 0.55, y0]);
-    b.add(profileX(pts, s * cheek, s * cheekOuter), M.hullDark, undefined, {});
+    // (5 mm under the deck's face and 1 cm into the ramp's slot, so no face is shared with the floor)
+    pts.push([10.6, y0 - 0.005]);
+    pts.push([z0 - 0.55, y0 - 0.005]);
+    b.add(profileX(pts, s * (cheek - 0.01), s * cheekOuter), M.hullDark, undefined, {});
     // light strip along the cheek, at shoulder height over the ramp
     const l0 = new THREE.Vector3(s * (cheek - 0.02), y0 - 0.55, z0 + 0.4);
     const l1 = new THREE.Vector3(s * (cheek - 0.02), y0 - 0.55 - 1.3, 10.4);
@@ -174,7 +175,7 @@ export function buildExterior(c: Ctx): { hull: THREE.Mesh; clip: THREE.Plane[] }
     b.add(new THREE.BoxGeometry(0.03, 0.09, l0.distanceTo(l1)), M.lightWarm, transform(mid.x, mid.y, mid.z, 0, Math.atan2(l0.y - l1.y, l1.z - l0.z)), { collide: false, uv: "keep" });
   }
   // inner end under the deck, and the lintel over the outer end
-  b.block(M.hullDark, cheekOuter * 2, y0 - hullUnderside(z0) + lip, 0.3, 0, hullUnderside(z0) - lip, z0 - 0.4);
+  b.block(M.hullDark, cheekOuter * 2, y0 - 0.005 - hullUnderside(z0) + lip, 0.3, 0, hullUnderside(z0) - lip, z0 - 0.4);
   b.block(M.hullDark, cheekOuter * 2, 0.3, 0.75, 0, RAMP.cutY - 0.12, cutZ + 0.05);
   kit.signs.plate(b, "K-21  BODENSCHLEUSE", "Deck 1 · Verladeraum", transform(0, RAMP.cutY + 0.42, cutZ + 0.46, 0, -0.38), 2.6, "deck");
 

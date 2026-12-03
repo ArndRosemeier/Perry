@@ -231,8 +231,9 @@ export function drum(c: GCtx, r: number, t: number, y0: number, y1: number, a0: 
     }
     const am = (d.a0 + d.a1) / 2;
     const p = polar(r, am, 0);
-    c.b.block(c.M.trim, (d.a1 - d.a0) * r + 0.7, 0.35, t + 0.3, p.x, y0 + d.h, p.z, am, K);
-    c.b.block(c.M.hazard, (d.a1 - d.a0) * r, 0.02, t + 0.3, p.x, y0, p.z, am, K);
+    // a little below the wall's own lintel face, so the two never share a plane
+    c.b.block(c.M.trim, (d.a1 - d.a0) * r + 0.7, 0.38, t + 0.3, p.x, y0 + d.h - 0.03, p.z, am, K);
+    c.b.block(c.M.hazard, (d.a1 - d.a0) * r, 0.024, t + 0.3, p.x, y0, p.z, am, K);
   }
 }
 
@@ -250,8 +251,9 @@ export function floorLine(c: GCtx, r: number, y: number, w: number, a0 = 0, a1 =
 }
 
 export function radialLine(c: GCtx, a: number, r0: number, r1: number, y: number, w: number, mat?: THREE.Material): void {
-  const p = polar((r0 + r1) / 2, a, y + 0.01);
-  c.b.add(new THREE.BoxGeometry(w, 0.012, r1 - r0), mat ?? c.M.paintYellow, transform(p.x, p.y, p.z, a), K);
+  // a little lower than the ring lines (floorLine), so where they cross the ring line shows
+  const p = polar((r0 + r1) / 2, a, y + 0.0075);
+  c.b.add(new THREE.BoxGeometry(w, 0.011, r1 - r0), mat ?? c.M.paintYellow, transform(p.x, p.y, p.z, a), K);
 }
 
 /** A sign plate on the wall at a point, facing angle `face` (0 = +Z). */

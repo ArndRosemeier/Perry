@@ -104,7 +104,8 @@ function shell(s: Shell, deck: Deck, o: { floorMat?: THREE.Material; notch?: boo
     { a: Math.PI, w: 1.7, h: doorH },
   ]);
   const next = DECKS[deck.n];
-  const tubeTop = next ? next.y : deck.y + sectionH + 0.25;
+  // (it ends 1 cm under the next floor's face, hidden in the slab, so the two never share a plane)
+  const tubeTop = next ? next.y - 0.01 : deck.y + sectionH + 0.25;
   const g = arcSlab(SHAFT_R, SHAFT_R + SHAFT_WALL, 0, TAU, deck.y + sectionH, tubeTop, 40);
   cylinderUv(g, 2.4);
   b.add(g, M.wallBlue, undefined, { uv: "keep" });
@@ -125,7 +126,7 @@ function shell(s: Shell, deck: Deck, o: { floorMat?: THREE.Material; notch?: boo
 function shaftCommon(s: Shell): void {
   const { b, M } = s.c;
   const bottom = hullUnderside(SHAFT_R + 0.3) - 0.2;
-  const g = arcSlab(SHAFT_R, SHAFT_R + SHAFT_WALL, 0, TAU, bottom, DECKS[0]!.y, 40);
+  const g = arcSlab(SHAFT_R, SHAFT_R + SHAFT_WALL, 0, TAU, bottom, DECKS[0]!.y - 0.01, 40);
   cylinderUv(g, 2.4);
   b.add(g, M.wallBlue, undefined, { uv: "keep" });
   const last = DECKS[DECKS.length - 1]!;

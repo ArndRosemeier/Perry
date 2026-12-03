@@ -73,8 +73,9 @@ function buildLock(c: GCtx, zIn: number) {
   for (const s of [-1, 1]) {
     b.block(G.bulkhead, 1, DH, RO - zIn + 0.6, s * (HALF + 0.5), Y, (zIn + RO) / 2, 0, { uvScale: 4 });
     b.block(M.hazard, 0.12, DH, 0.6, s * (HALF - 0.06), Y, RO - 1.2, 0, { uv: "keep", uvScale: 1, collide: false });
-    b.block(M.trim, 0.5, DH + 0.6, 0.8, s * (HALF + 0.25), Y, RO - 0.4, 0, K);
-    b.block(M.trim, 0.5, DH + 0.6, 0.8, s * (HALF + 0.25), Y, zIn + 0.2, 0, K);
+    // frames standing 10 cm proud of the passage walls
+    b.block(M.trim, 0.6, DH + 0.6, 0.8, s * (HALF + 0.2), Y, RO - 0.4, 0, K);
+    b.block(M.trim, 0.6, DH + 0.6, 0.8, s * (HALF + 0.2), Y, zIn + 0.2, 0, K);
     for (let k = 0; k < 4; k++) b.block(M.lightWarm, 0.06, 0.12, RO - zIn - 3, s * (HALF - 0.03), Y + 2.5 + k * 3, (zIn + RO) / 2, 0, K);
   }
   b.block(G.bulkhead, HALF * 2 + 2, 1.2, RO - zIn + 0.6, 0, Y + DH, (zIn + RO) / 2, 0, { uvScale: 4 });

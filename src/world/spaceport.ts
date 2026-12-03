@@ -251,7 +251,7 @@ function terminal(c: Ctx): void {
     }
     piece(rIn + 0.2, rOut + 0.5, 0, 1.4, M.white);
     piece(rIn + 11, rOut - 6, floors * 6.5 + 1.4, floors * 6.5 + 4.5, M.white, false);
-    piece(rIn + 12, rOut - 7, floors * 6.5 + 2.0, floors * 6.5 + 3.6, M.glassDark, false);
+    piece(rIn + 12, rOut - 7, floors * 6.5 + 2.0, floors * 6.5 + 3.6, M.glassDark, false, a0 + 0.004, a1 - 0.004);
     // mullions along the ground floor glazing
     for (let i = 0; i <= 52; i++) {
       const a = a0 + ((a1 - a0) * i) / 52;
@@ -462,7 +462,7 @@ function giant(b: Builder, c: Ctx): void {
     b.add(lintel, M.hullDark, undefined, { uv: "keep" });
     // its underside, a lit rim, and a band of lamps round it
     b.add(arcSlab(0, rOut, 0, TAU, ly - 1.2, ly - 0.8, 96), M.hullDark, undefined, { uv: "world", collide: false });
-    b.add(arcSlab(rOut - 0.8, rOut + 0.6, gap, TAU - gap, ly - 1.2, ly + 0.6, 96), M.trim, undefined, { uv: "keep", collide: false });
+    b.add(arcSlab(rOut - 0.85, rOut + 0.6, gap, TAU - gap, ly - 1.25, ly + 0.6, 96), M.trim, undefined, { uv: "keep", collide: false });
     for (let i = 0; i < 24; i++) {
       const a = i * 15 * DEG + 7.5 * DEG;
       if (Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < gap + 2 * DEG) continue;
@@ -528,12 +528,13 @@ function gleitband(c: Ctx): Belt[] {
   const tex = beltTexture();
   tex.repeat.set(1, len / 1.6);
   const surf = new THREE.MeshStandardMaterial({ name: "beltSurface", map: tex, roughness: 0.55, metalness: 0.4 });
-  const y = 0.3;
+  // flush with the apron: the belt's surface stands 5 cm proud, so one simply walks onto it
+  const y = 0.05;
   const W = 2.6;
   const belts: Belt[] = [];
   b.at(a.x, 0, a.z, yaw, () => {
     // body, median, kerbs and the ramps at both ends
-    b.block(M.trim, W * 2 + 2.6, y - 0.02, len, 0, 0, len / 2, 0, { collide: false });
+    b.block(M.trim, W * 2 + 2.6, 0.2, len + 0.4, 0, -0.17, len / 2, 0, { collide: false });
     for (const sd of [-1, 1]) {
       const x = sd * (W / 2 + 0.6);
       const g = new THREE.BoxGeometry(W, 0.04, len);
@@ -546,12 +547,10 @@ function gleitband(c: Ctx): Belt[] {
       b.add(new THREE.BoxGeometry(0.14, 0.08, len), M.trim, transform(xo, 1.84, len / 2), { collide: false, uv: "keep" });
       b.add(new THREE.BoxGeometry(0.06, 0.03, len), M.lightCyan, transform(xo - sd * 0.08, 1.8, len / 2), { collide: false, uv: "keep" });
       b.collider(new THREE.BoxGeometry(0.4, 2.2, len), transform(xo, 1.1, len / 2));
-      // ramps up onto the belt
-      for (const [zz, s] of [
-        [-1.4, 1],
-        [len + 1.4, -1],
-      ] as const) {
-        b.add(new THREE.BoxGeometry(W, 0.06, 3), M.deck, transform(x, y / 2 - 0.03, zz, 0, s * Math.atan2(y, 2.8)), {});
+      // comb plates at both ends, where one steps on and off
+      for (const zz of [-0.6, len + 0.6]) {
+        b.add(new THREE.BoxGeometry(W, 0.04, 1.2), M.steel, transform(x, 0.02, zz), { uv: "keep" });
+        b.add(new THREE.BoxGeometry(W, 0.006, 0.1), M.paintYellow, transform(x, 0.043, zz + (zz < 0 ? 0.5 : -0.5)), { collide: false, uv: "keep" });
       }
       belts.push({ a: new THREE.Vector3(), b: new THREE.Vector3(), y, halfWidth: W / 2, speed: 22, ramp: 70 });
     }

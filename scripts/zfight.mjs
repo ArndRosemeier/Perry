@@ -1,137 +1,189 @@
-// Finds z-fighting: renders each view twice with a slightly different near plane. Stable
-// surfaces look the same; surfaces that fight over depth change their pattern.
-//   node scripts/zfight.mjs [url] [outDir]
-// Prints the share of changed pixels per view and writes a mask image for views above the limit.
-import { mkdirSync, writeFileSync } from "node:fs";
+// Finds z-fighting: surfaces of the whole scene (all cells of the big ship built, instanced
+// copies expanded) that lie in the same plane and overlap. Dev server must be running:
+//   node scripts/zfight.mjs [url] [maxReports]
 import { createRequire } from "node:module";
 
 const { chromium } = createRequire(import.meta.url)("playwright");
 const url = process.argv[2] ?? "http://localhost:5173/";
-const out = process.argv[3] ?? "shots/zfight";
-mkdirSync(out, { recursive: true });
-
-const D = Math.PI / 180;
-// [name, x, y, z, camera distance]: every place is looked at in several directions
-const ONLY = process.argv.slice(4);
-const PLACES = [
-  ["start", 6, 0.05, 118, 5],
-  ["apron", 3, 0.05, 70, 6],
-  ["apronEast", 60, 0.05, 60, 8],
-  ["apronWest", -70, 0.05, 40, 8],
-  ["terminal", 10, 0.05, 128, 6],
-  ["farField", 120, 0.05, -60, 10],
-  ["ramp", 0, 0.05, 26, 4.5],
-  ["rampUp", 0, 2.3, 11, 3.5],
-  ["under", 9, 0.05, -6, 5],
-  ["deck1", -6, 4.05, -6, 4],
-  ["deck1b", 0, 4.05, 3.6, 3.5],
-  ["hangar", 3, 9.05, 14, 6],
-  ["hangarB", -14, 9.05, -8, 6],
-  ["hangarJet", 3.5, 9.05, 4, 5],
-  ["hangarShift", -6.1, 9.05, -2.2, 4],
-  ["workshop", 9, 9.05, 10, 4],
-  ["jetNear", 80, 0.05, 62, 6],
-  ["car", 15, 0.05, 31, 4],
-  ["bowser", -22, 0.05, 26, 5],
-  ["reactor", 0, 19.55, 8.2, 4.5],
-  ["kalup", 7, 19.55, -6.5, 4.5],
-  ["life", -8, 19.55, -3, 4.5],
-  ["engineRing", 0, 19.55, 20, 4.5],
-  ["zentrale", 0, 28.05, -4.5, 4.5],
-  ["zentraleB", 6, 28.05, 4, 4.5],
-  ["corridor4", 12.5, 28.05, 0.5, 4],
-  ["sickbay", 13.5, 28.05, -13.5, 3.5],
-  ["radio", 13, 28.05, 13, 3.5],
-  ["positronik", -13, 28.05, 13, 3.5],
-  ["lab", -13, 28.05, -13, 3.5],
-  ["firecontrol", 0, 36.55, -4, 4],
-  ["corridor5", 10.5, 36.55, 0.5, 4],
-  ["mess", 0, 36.55, 14, 4],
-  ["transmitter", 14, 36.55, 0, 4],
-  ["cabin", -14, 36.55, -6.8, 2.6],
-  ["cabinDoor", -11.6, 36.55, -5.3, 2.4],
-  ["dome", -12, 50.05, 10, 6],
-  ["domeB", 8, 50.05, -8, 6],
-  ["shaft", 0, 28.05, 0.2, 3],
-];
-const LOOKS = [
-  [0, 0.08],
-  [90, 0.08],
-  [180, 0.08],
-  [270, 0.08],
-  [45, 0.6],
-  [225, -0.25],
-];
-const LIMIT = 0.0015;
+const maxReports = Number(process.argv[3] ?? 60);
+// pairs of the same material are left out unless asked: same colour, nothing shows
+const sameToo = process.argv.includes("--same");
 
 const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
-const page = await browser.newPage({ viewport: { width: 960, height: 540 }, deviceScaleFactor: 1 });
+const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
 page.on("pageerror", (e) => console.log("[pageerror]", e.message));
-await page.goto(`${url}?skip&shots&quality=low${process.env.PERRY_QUERY ?? ""}`);
+await page.goto(`${url}?skip&shots&noactor`);
 await page.waitForFunction(() => !!window.perry, null, { timeout: 300000 });
 await page.evaluate(() => window.perry.pause(true));
 
-let flagged = 0;
-for (const [name, x, y, z, dist] of PLACES) {
-  if (ONLY.length && !ONLY.includes(name)) continue;
-  for (const [yawDeg, pitch] of LOOKS) {
-    const r = await page.evaluate(
-      ([x, y, z, yaw, pitch, dist]) => {
-        const p = window.perry;
-        p.teleport(x, y, z, yaw, yaw, pitch, dist);
-        p.advance(0.6);
-        const gl = document.querySelector("canvas");
-        const grab = () => {
-          p.advance(0, 1);
-          const c = document.createElement("canvas");
-          c.width = gl.width;
-          c.height = gl.height;
-          const ctx = c.getContext("2d");
-          ctx.drawImage(gl, 0, 0);
-          return ctx.getImageData(0, 0, c.width, c.height);
-        };
-        const cam = p.camera;
-        const near = cam.near;
-        const a = grab();
-        cam.near = near * 1.25;
-        cam.updateProjectionMatrix();
-        const b = grab();
-        cam.near = near;
-        cam.updateProjectionMatrix();
-        const again = grab();
-        let n = 0;
-        let noise = 0;
-        const mask = document.createElement("canvas");
-        mask.width = a.width;
-        mask.height = a.height;
-        const mctx = mask.getContext("2d");
-        const m = mctx.createImageData(a.width, a.height);
-        for (let i = 0; i < a.data.length; i += 4) {
-          const d = Math.abs(a.data[i] - b.data[i]) + Math.abs(a.data[i + 1] - b.data[i + 1]) + Math.abs(a.data[i + 2] - b.data[i + 2]);
-          const d0 = Math.abs(a.data[i] - again.data[i]) + Math.abs(a.data[i + 1] - again.data[i + 1]) + Math.abs(a.data[i + 2] - again.data[i + 2]);
-          if (d0 > 36) noise++;
-          const hit = d > 36;
-          if (hit) n++;
-          m.data[i] = hit ? 255 : a.data[i] >> 2;
-          m.data[i + 1] = hit ? 0 : a.data[i + 1] >> 2;
-          m.data[i + 2] = hit ? 255 : a.data[i + 2] >> 2;
-          m.data[i + 3] = 255;
-        }
-        mctx.putImageData(m, 0, 0);
-        const share = n / (a.width * a.height);
-        return { share, noise: noise / (a.width * a.height), mask: share > 0.0015 ? mask.toDataURL("image/png") : null };
-      },
-      [x, y, z, yawDeg * D, pitch, dist],
-    );
-    const tag = `${name}_${yawDeg}`;
-    const bad = r.share > LIMIT;
-    if (bad) {
-      flagged++;
-      writeFileSync(`${out}/${tag}.png`, Buffer.from(r.mask.split(",")[1], "base64"));
+const report = await page.evaluate(({ maxReports, sameToo }) => {
+  const P = window.perry;
+  const THREE = P.THREE;
+  P.cells.buildAll();
+  P.scene.updateMatrixWorld(true);
+  // gather triangles in world space: position (9 floats) and the source's label
+  const tris = [];
+  const labels = [];
+  const labelOf = new Map();
+  const v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  function addGeometry(geo, matrix, label) {
+    const pos = geo.getAttribute("position");
+    if (!pos) return;
+    let li = labelOf.get(label);
+    if (li === undefined) {
+      li = labels.length;
+      labels.push(label);
+      labelOf.set(label, li);
     }
-    console.log(`${bad ? "FIGHT" : "ok   "} ${tag.padEnd(18)} ${(r.share * 100).toFixed(3)}%  (repeat noise ${(r.noise * 100).toFixed(3)}%)`);
+    const idx = geo.index;
+    const n = idx ? idx.count : pos.count;
+    for (let i = 0; i + 2 < n; i += 3) {
+      for (let k = 0; k < 3; k++) v[k].fromBufferAttribute(pos, idx ? idx.getX(i + k) : i + k).applyMatrix4(matrix);
+      tris.push(v[0].x, v[0].y, v[0].z, v[1].x, v[1].y, v[1].z, v[2].x, v[2].y, v[2].z, li);
+    }
   }
+  const owner = (o) => {
+    const names = [];
+    for (let p = o; p && names.length < 3; p = p.parent) if (p.name) names.push(p.name);
+    return names.join(" < ");
+  };
+  P.scene.traverse((o) => {
+    if (o.isInstancedMesh) return;
+    if (o.userData && o.userData.instanceSet) {
+      const set = o.userData.instanceSet;
+      for (const mesh of set.levels[0].meshes) {
+        const m = new THREE.Matrix4();
+        for (const im of set.matrices) {
+          m.multiplyMatrices(o.matrixWorld, im);
+          addGeometry(mesh.geometry, m, `${mesh.material.name || "?"} @ ${set.object.name}`);
+        }
+      }
+      return;
+    }
+    if (!o.isMesh || o.isSkinnedMesh) return;
+    if (o.name === "sky" || (o.material && o.material.isShaderMaterial && o.material.side === THREE.BackSide && o.geometry.boundingSphere && o.geometry.boundingSphere.radius > 1000)) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    addGeometry(o.geometry, o.matrixWorld, `${mats.map((m) => m.name || m.type).join("/")} @ ${owner(o)}`);
+  });
+  const N = tris.length / 10;
+  // bucket by plane: normal (quantised) and distance
+  const buckets = new Map();
+  const nrm = new Float32Array(N * 4);
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3();
+  for (let i = 0; i < N; i++) {
+    const o = i * 10;
+    a.set(tris[o], tris[o + 1], tris[o + 2]);
+    b.set(tris[o + 3], tris[o + 4], tris[o + 5]);
+    c.set(tris[o + 6], tris[o + 7], tris[o + 8]);
+    n.subVectors(b, a).cross(c.clone().sub(a));
+    const area = n.length() / 2;
+    if (area < 1e-4) continue;
+    n.normalize();
+    const d = n.dot(a);
+    nrm[i * 4] = n.x; nrm[i * 4 + 1] = n.y; nrm[i * 4 + 2] = n.z; nrm[i * 4 + 3] = d;
+    const key = `${Math.round(n.x * 40)},${Math.round(n.y * 40)},${Math.round(n.z * 40)},${Math.round(d / 0.004)}`;
+    let list = buckets.get(key);
+    if (!list) buckets.set(key, (list = []));
+    list.push(i);
+  }
+  // 2D overlap of two coplanar triangles (convex clipping)
+  function project(i, ux, uy, uz, wx, wy, wz) {
+    const o = i * 10;
+    const out = [];
+    for (let k = 0; k < 3; k++) {
+      const x = tris[o + k * 3], y = tris[o + k * 3 + 1], z = tris[o + k * 3 + 2];
+      out.push([x * ux + y * uy + z * uz, x * wx + y * wy + z * wz]);
+    }
+    // counter-clockwise
+    const s = (out[1][0] - out[0][0]) * (out[2][1] - out[0][1]) - (out[1][1] - out[0][1]) * (out[2][0] - out[0][0]);
+    if (s < 0) out.reverse();
+    return out;
+  }
+  function clip(poly, p, q) {
+    const out = [];
+    const side = (r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+    for (let i = 0; i < poly.length; i++) {
+      const cur = poly[i], prev = poly[(i + poly.length - 1) % poly.length];
+      const sc = side(cur), sp = side(prev);
+      if (sc >= 0) {
+        if (sp < 0) out.push(cross(prev, cur, sp, sc));
+        out.push(cur);
+      } else if (sp >= 0) out.push(cross(prev, cur, sp, sc));
+    }
+    return out;
+  }
+  const cross = (p, q, sp, sq) => {
+    const t = sp / (sp - sq);
+    return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+  };
+  const area2 = (poly) => {
+    let s = 0;
+    for (let i = 0; i < poly.length; i++) {
+      const p = poly[i], q = poly[(i + 1) % poly.length];
+      s += p[0] * q[1] - q[0] * p[1];
+    }
+    return Math.abs(s) / 2;
+  };
+  const hits = new Map();
+  const inv = P.cells.root.matrixWorld.clone().invert();
+  let pairs = 0;
+  const keys = [...buckets.keys()];
+  for (const key of keys) {
+    const [kx, ky, kz, kd] = key.split(",").map(Number);
+    const list = [...buckets.get(key), ...(buckets.get(`${kx},${ky},${kz},${kd + 1}`) ?? [])];
+    const own = buckets.get(key).length;
+    if (list.length < 2) continue;
+    // plane axes
+    const nx = kx / 40, ny = ky / 40, nz = kz / 40;
+    const nn = new THREE.Vector3(nx, ny, nz).normalize();
+    const u = Math.abs(nn.y) < 0.9 ? new THREE.Vector3(0, 1, 0).cross(nn).normalize() : new THREE.Vector3(1, 0, 0).cross(nn).normalize();
+    const w = nn.clone().cross(u);
+    const P2 = list.map((i) => project(i, u.x, u.y, u.z, w.x, w.y, w.z));
+    const box = P2.map((t) => [Math.min(t[0][0], t[1][0], t[2][0]), Math.min(t[0][1], t[1][1], t[2][1]), Math.max(t[0][0], t[1][0], t[2][0]), Math.max(t[0][1], t[1][1], t[2][1])]);
+    // sweep along u
+    const order = list.map((_, i) => i).sort((p, q) => box[p][0] - box[q][0]);
+    const active = [];
+    for (const i of order) {
+      for (let k = active.length - 1; k >= 0; k--) if (box[active[k]][2] <= box[i][0]) active.splice(k, 1);
+      for (const j of active) {
+        if (i >= own && j >= own) continue;
+        if (box[j][1] >= box[i][3] || box[i][1] >= box[j][3]) continue;
+        const ti = list[i], tj = list[j];
+        if (Math.abs(nrm[ti * 4 + 3] - nrm[tj * 4 + 3]) > 0.0005) continue;
+        if (nrm[ti * 4] * nrm[tj * 4] + nrm[ti * 4 + 1] * nrm[tj * 4 + 1] + nrm[ti * 4 + 2] * nrm[tj * 4 + 2] < 0.9998) continue;
+        pairs++;
+        let poly = P2[i];
+        const t = P2[j];
+        for (let e = 0; e < 3 && poly.length; e++) poly = clip(poly, t[e], t[(e + 1) % 3]);
+        const ar = poly.length > 2 ? area2(poly) : 0;
+        if (ar < 0.002) continue;
+        const la = labels[tris[ti * 10 + 9]], lb = labels[tris[tj * 10 + 9]];
+        if (!sameToo && la.split(" @ ")[0] === lb.split(" @ ")[0]) continue;
+        const pair = la < lb ? `${la}  |  ${lb}` : `${lb}  |  ${la}`;
+        const o = ti * 10;
+        const at = [(tris[o] + tris[o + 3] + tris[o + 6]) / 3, (tris[o + 1] + tris[o + 4] + tris[o + 7]) / 3, (tris[o + 2] + tris[o + 5] + tris[o + 8]) / 3];
+        // in the big ship's frame too: radius, angle (deg), height
+        const lp = new THREE.Vector3(...at).applyMatrix4(inv);
+        const local = [+Math.hypot(lp.x, lp.z).toFixed(1), +((Math.atan2(lp.x, lp.z) * 180) / Math.PI).toFixed(1), +lp.y.toFixed(2)];
+        const norm = [nrm[ti * 4], nrm[ti * 4 + 1], nrm[ti * 4 + 2]].map((x) => +x.toFixed(2));
+        const group = `${pair.replace(/#\d+/g, "#").replace(/(boats|boat):?\d/g, "$1")} n=${norm.map(Math.round).join(",")}`;
+        const h = hits.get(group);
+        if (h) {
+          h.area += ar;
+          h.count++;
+        } else hits.set(group, { pair: group, area: ar, count: 1, at: at.map((x) => +x.toFixed(2)), local, tri: [ti, tj].map((t) => Array.from({ length: 9 }, (_, k) => +tris[t * 10 + k].toFixed(2))), norm, gap: +Math.abs(nrm[ti * 4 + 3] - nrm[tj * 4 + 3]).toFixed(4) });
+      }
+      active.push(i);
+    }
+  }
+  const sorted = [...hits.values()].sort((p, q) => q.area - p.area);
+  return { triangles: N, pairs, overlaps: sorted.length, top: sorted.slice(0, maxReports).map((h) => ({ ...h, area: +h.area.toFixed(3) })) };
+}, { maxReports, sameToo });
+
+console.log(`triangles ${report.triangles}, candidate pairs ${report.pairs}, overlapping surface pairs ${report.overlaps}`);
+const verbose = process.argv.includes("--tris");
+for (const h of report.top) {
+  console.log(`${String(h.area).padStart(9)} m²  x${h.count}  world ${h.at.join(",")}  ship r,a,y ${h.local.join(",")}  n ${h.norm.join(",")}  gap ${h.gap}  ${h.pair}`);
+  if (verbose) console.log(`            ${JSON.stringify(h.tri)}`);
 }
-console.log(`${flagged} views flagged`);
 await browser.close();
-process.exit(flagged ? 1 : 0);

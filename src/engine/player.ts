@@ -9,6 +9,8 @@ export const PLAYER_HEIGHT = 1.8;
 export const WALK_SPEED = 1.55;
 export const RUN_SPEED = 4.2;
 const GRAVITY = -22;
+/** Take-off speed of a jump: about half a metre high. */
+const JUMP_SPEED = 4.8;
 const STICK = -3.5;
 
 export type Gait = "idle" | "walk" | "run" | "float" | "fall";
@@ -16,6 +18,12 @@ export type Gait = "idle" | "walk" | "run" | "float" | "fall";
 const _push = new THREE.Vector3();
 const _move = new THREE.Vector3();
 const _belt = new THREE.Vector3();
+const _p0 = new THREE.Vector3();
+const _p1 = new THREE.Vector3();
+const _push2 = new THREE.Vector3();
+const _probe = new THREE.Vector3();
+/** Kerbs, door sills, the edge of a moving walkway: the feet step up this much without a jump. */
+export const STEP_UP = 0.36;
 
 /** The player's body: walking with capsule collision, and riding antigrav shafts. */
 export class PlayerBody {
@@ -36,6 +44,7 @@ export class PlayerBody {
   /** Whether the player stands on a moving walkway. */
   onBelt = false;
   private airTime = 0;
+  private jumping = false;
 
   constructor(
     private readonly world: CollisionWorld,
@@ -100,8 +109,14 @@ export class PlayerBody {
     this.velocity.x += (wantX - this.velocity.x) * k;
     this.velocity.z += (wantZ - this.velocity.z) * k;
 
+    if (!this.ride && this.onGround && input.hit("Space")) {
+      this.velocity.y = JUMP_SPEED;
+      this.onGround = false;
+      this.jumping = true;
+    }
     if (this.ride) this.updateRide(dt, input);
     else this.updateWalk(dt);
+    if (this.onGround || this.ride) this.jumping = false;
 
     this.speed = Math.hypot(this.velocity.x, this.velocity.z);
     if (moving) {
@@ -111,7 +126,7 @@ export class PlayerBody {
       this.yaw += d * (1 - Math.exp(-dt * 10));
     }
     if (this.ride) this.gait = "float";
-    else if (!this.onGround && this.airTime > 0.25) this.gait = "fall";
+    else if (!this.onGround && (this.jumping || this.airTime > 0.25)) this.gait = "fall";
     else if (this.speed > (WALK_SPEED + RUN_SPEED) / 2) this.gait = "run";
     else if (this.speed > 0.15) this.gait = "walk";
     else this.gait = "idle";
@@ -134,9 +149,15 @@ export class PlayerBody {
         _move.addScaledVector(_belt, h);
         this.onBelt = _belt.lengthSq() > 0;
       } else this.onBelt = false;
+      const wasGround = this.onGround;
+      _p0.copy(this.position);
       this.position.add(_move);
       this.world.resolveCapsule(this.position, PLAYER_RADIUS, PLAYER_HEIGHT, _push);
-      const pushedUp = _push.y > Math.abs(_move.y) * 0.25 && _push.y > 1e-5;
+      let pushedUp = _push.y > Math.abs(_move.y) * 0.25 && _push.y > 1e-5;
+      if (wasGround && !idle && this.stepUp(_move)) {
+        pushedUp = true;
+        _push.set(0, 0, 0);
+      }
       if (idle && pushedUp) {
         // undo the sideways part of the push
         this.position.x -= _push.x;
@@ -164,6 +185,33 @@ export class PlayerBody {
     this.onGround = grounded;
     this.airTime = grounded ? 0 : this.airTime + dt;
     if (this.position.y < -50) this.teleport(0, 0.1, 60);
+  }
+
+  /**
+   * When a low edge blocks the way: try the same move with the feet raised by up to STEP_UP,
+   * and if it goes further and there is floor under the feet there, stand on it.
+   */
+  private stepUp(move: THREE.Vector3): boolean {
+    const want = Math.hypot(move.x, move.z);
+    if (want < 1e-5) return false;
+    const got = Math.hypot(this.position.x - _p0.x, this.position.z - _p0.z);
+    if (got > want * 0.7) return false;
+    _p1.set(_p0.x + move.x, _p0.y + STEP_UP, _p0.z + move.z);
+    this.world.resolveCapsule(_p1, PLAYER_RADIUS, PLAYER_HEIGHT, _push2);
+    const got2 = Math.hypot(_p1.x - _p0.x, _p1.z - _p0.z);
+    if (got2 < got + want * 0.3) return false;
+    // floor under the feet: under the middle and under the leading edge
+    const dx = move.x / want;
+    const dz = move.z / want;
+    let top = -Infinity;
+    for (const f of [0, 0.5, 0.95]) {
+      _probe.set(_p1.x + dx * PLAYER_RADIUS * f, _p1.y + 0.05, _p1.z + dz * PLAYER_RADIUS * f);
+      const gy = this.world.groundBelow(_probe, STEP_UP + 0.15);
+      if (gy !== null && gy > top) top = gy;
+    }
+    if (top <= _p0.y + 0.004 || top > _p0.y + STEP_UP + 0.01) return false;
+    this.position.set(_p1.x, top + 0.002, _p1.z);
+    return true;
   }
 
   private updateRide(dt: number, input: Input): void {

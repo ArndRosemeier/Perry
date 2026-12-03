@@ -136,6 +136,8 @@ export class ScreenAtlas {
     const v1 = 1 - (cy + (1 - fv) / 2) / this.rows;
     const v0 = 1 - (cy + (1 + fv) / 2) / this.rows;
     setUvRect(g, u0, v0, u1, v1);
+    // 4 mm proud of the face it is mounted on, so the two never share a plane
+    g.translate(0, 0, 0.004);
     b.add(g, this.material, m, { uv: "keep", collide: false });
   }
 }
