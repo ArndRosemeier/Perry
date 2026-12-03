@@ -233,6 +233,13 @@ export function drum(c: GCtx, r: number, t: number, y0: number, y1: number, a0: 
     const p = polar(r, am, 0);
     // a little below the wall's own lintel face, so the two never share a plane
     c.b.block(c.M.trim, (d.a1 - d.a0) * r + 0.7, 0.38, t + 0.3, p.x, y0 + d.h - 0.03, p.z, am, K);
+    // the floor through the doorway: the floors either side end at the wall's faces, so without
+    // this the opening is a trench the feet drop into (collision top flush with the floors,
+    // the visible plate a hair lower, under the sill)
+    if (collide) {
+      c.b.collider(arcSlab(r - t / 2 - 0.02, r + t / 2 + 0.02, d.a0, d.a1, y0 - 0.3, y0, 4));
+      c.b.add(arcSlab(r - t / 2, r + t / 2, d.a0, d.a1, y0 - 0.3, y0 - 0.002, 4), c.M.trim, undefined, K);
+    }
     c.b.block(c.M.hazard, (d.a1 - d.a0) * r, 0.024, t + 0.3, p.x, y0, p.z, am, K);
   }
 }
