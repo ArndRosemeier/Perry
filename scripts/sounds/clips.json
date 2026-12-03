@@ -1,0 +1,230 @@
+{
+ "model": "bytedance-seed/seed-audio-1-5 (OpenRouter /audio/speech, mp3)",
+ "generated": "2026-12-03",
+ "raw": "/mnt/project-files/perry-sounds/raw (Perry project files)",
+ "prompts": {
+  "spaceport": "The sound of a vast open spaceport apron in a futuristic city: steady soft wind, a distant low rumble of starship engines idling, faint far-away city traffic hum, no voices, no music, continuous ambience",
+  "interior": "The sound of the interior of a starship corridor: steady low air circulation hum, faint electrical buzz, soft distant machinery, calm and continuous, no voices, no music",
+  "reactor": "The sound of a large fusion reactor running in an engine room: deep powerful steady throbbing hum with mechanical resonance, continuous, no voices",
+  "kalup": "The sound of a high-energy hyperspace converter running: deep pulsing electric drone with a rising and falling harmonic whine, continuous, sci-fi machinery",
+  "console": "The sound of a starship control room: soft computer chirps and quiet electronic beeps over a gentle steady hum, sparse, calm, no voices",
+  "field": "The sound of an antigravity lift field: a soft smooth airy electric hum with a gentle shimmering resonance, continuous, calm",
+  "step_metal": "The sound of a single footstep with a boot on a solid metal deck plate, short, close, dry",
+  "step_concrete": "The sound of a single footstep with a boot on concrete pavement outdoors, short, close",
+  "belt": "The sound of a long moving walkway conveyor running: smooth steady low mechanical rumble with soft rhythmic roller clicks, continuous",
+  "hall": "The sound of a gigantic empty hangar hall inside a starship: deep low air handling drone, huge reverberant space, very distant faint metallic clanks echoing, continuous ambience, no voices",
+  "engines": "The sound of enormous starship impulse engines idling in a vast engine room: deep powerful rumbling roar with heavy low frequency vibration, continuous",
+  "whoosh": "The sound of a person gliding fast through a vertical tube: smooth rushing air whoosh with a soft rising electric tone, continuous",
+  "chime": "The sound of a soft futuristic elevator arrival chime, two gentle clean electronic notes, short",
+  "step_metal2": "The sound of several slow footsteps with boots walking on a metal starship deck, close, dry, clear separate steps",
+  "step_concrete2": "The sound of several slow footsteps with boots walking on a concrete pavement outdoors, close, clear separate steps",
+  "land_metal": "The sound of a person landing from a small jump with both boots onto a metal deck, a single solid thud, short",
+  "transmitter": "The sound of a matter transmitter field: humming electric energy field with soft crackling and a shimmering high tone, continuous",
+  "hover_car": "The sound of a futuristic hover car gliding past: smooth electric turbine hum with soft air rush, continuous, no engine combustion",
+  "truck": "The sound of a heavy electric cargo vehicle driving slowly: low electric motor whine and rubber tyres rolling on concrete, continuous",
+  "robot": "The sound of a robot moving: short precise electric servo motor whirs and soft mechanical clicks",
+  "takeoff": "The sound of a huge spherical starship lifting off: a massive deep thundering roar building up, powerful low rumble shaking the ground, then rising away",
+  "landing": "The sound of a large starship descending to land: deep powerful engine roar slowly dropping in pitch, ending with a long hiss of venting gas",
+  "ship_hover": "The sound of a large spaceship hovering in place on antigravity: deep smooth throbbing hum with a faint high whine, continuous",
+  "flyby": "The sound of a small spacecraft flying low past overhead: rising whooshing jet roar then fading away",
+  "gun": "The sound of a giant energy cannon on standby inside a dome: deep humming charged electric drone with slow pulsing, continuous",
+  "air": "The sound of a large ventilation air handler unit inside a spaceship: steady fan whir and rushing air through ducts, continuous, no voices",
+  "takeoff2": "The sound of a gigantic starship slowly lifting off the ground and climbing into the sky: a long, deep, powerful thundering roar that builds for many seconds and then slowly fades into the distance",
+  "step_metal3": "The sound of a person walking slowly in boots across a steel grating floor in a spaceship, clear separate footsteps, close",
+  "step_concrete3": "The sound of a person walking at a steady pace in hard soled boots on a smooth concrete floor outdoors, clear separate footsteps, close",
+  "service_car": "The sound of a small electric service car driving slowly on concrete: soft low electric motor hum and quiet tyre roll, continuous, no combustion engine",
+  "tug": "The sound of an electric airport cargo tug towing a train of empty metal trailers: electric motor hum with a light rhythmic rattle of trailer couplings, continuous",
+  "bowser": "The sound of a heavy electric tanker truck driving slowly: a deep strong electric motor whine and heavy tyres on concrete, continuous, no diesel",
+  "platform_hover": "The sound of a hovering antigravity cargo platform: smooth low electric hum with a soft airy shimmer, steady",
+  "jet_hover": "The sound of a small disc-shaped spaceship hovering on antigravity: deep smooth droning hum with a soft pulsing resonance and faint high whine, continuous",
+  "jet_land": "The sound of a small spaceship touching down on landing gear: a heavy solid metallic thump with a short hydraulic hiss",
+  "jet_liftoff": "The sound of a small spaceship lifting off: an antigravity drone swelling up in pitch and power, then rising away",
+  "big_roar": "The sound of a huge starship flying low overhead: an enormous deep bass rumbling roar, powerful and continuous, shaking the air",
+  "gleiter": "The sound of a distant futuristic aircraft gliding past high above a city: soft smooth airy whoosh, continuous, quiet",
+  "servo": "The sound of a single short robot servo motor whir, precise electric movement, very short",
+  "clunk": "The sound of a heavy metal cargo box being set down on a concrete floor: a single solid dull clunk",
+  "ramp_hydraulics": "The sound of a large spaceship boarding ramp lowering: heavy hydraulic hiss and smooth mechanical motor hum, ending with a solid thud"
+ },
+ "clips": {
+  "spaceport": {
+   "kind": "bed",
+   "db": -24
+  },
+  "interior": {
+   "kind": "bed",
+   "db": -26
+  },
+  "hall": {
+   "kind": "bed",
+   "db": -25,
+   "xfade": 3
+  },
+  "console": {
+   "kind": "bed",
+   "db": -27,
+   "xfade": 2.5
+  },
+  "engines": {
+   "kind": "loop",
+   "db": -20
+  },
+  "field": {
+   "kind": "loop",
+   "db": -22,
+   "xfade": 1.2
+  },
+  "whoosh": {
+   "kind": "bed",
+   "db": -22,
+   "xfade": 1.5
+  },
+  "reactor": {
+   "kind": "loop",
+   "db": -20
+  },
+  "kalup": {
+   "kind": "loop",
+   "db": -21
+  },
+  "air": {
+   "kind": "loop",
+   "db": -22
+  },
+  "transmitter": {
+   "kind": "loop",
+   "db": -22
+  },
+  "gun": {
+   "kind": "loop",
+   "db": -21,
+   "xfade": 2
+  },
+  "belt": {
+   "kind": "loop",
+   "db": -22
+  },
+  "ship_hover": {
+   "kind": "loop",
+   "db": -20
+  },
+  "hover_car": {
+   "kind": "loop",
+   "db": -20
+  },
+  "truck": {
+   "kind": "loop",
+   "db": -20
+  },
+  "chime": {
+   "kind": "shot",
+   "peak": -4,
+   "tail": 0.6
+  },
+  "land": {
+   "kind": "shot",
+   "from": "land_metal",
+   "peak": -3,
+   "length": 0.5,
+   "tail": 0.25,
+   "at_peak": 0.02
+  },
+  "robot": {
+   "kind": "shot",
+   "peak": -4
+  },
+  "ship_takeoff": {
+   "kind": "shot",
+   "from": "takeoff2",
+   "peak": -2,
+   "tail": 2.0
+  },
+  "ship_landing": {
+   "kind": "shot",
+   "from": "landing",
+   "peak": -2,
+   "tail": 1.0
+  },
+  "flyby": {
+   "kind": "shot",
+   "peak": -2,
+   "tail": 1.0
+  },
+  "step_metal": {
+   "kind": "steps",
+   "from": [
+    "step_metal",
+    "step_metal2",
+    "step_metal3"
+   ],
+   "count": 4,
+   "length": 0.26
+  },
+  "step_concrete": {
+   "kind": "steps",
+   "from": [
+    "step_concrete",
+    "step_concrete2",
+    "step_concrete3"
+   ],
+   "count": 4,
+   "length": 0.24
+  },
+  "service_car": {
+   "kind": "loop",
+   "db": -20
+  },
+  "tug": {
+   "kind": "loop",
+   "db": -20
+  },
+  "bowser": {
+   "kind": "loop",
+   "db": -20
+  },
+  "platform_hover": {
+   "kind": "loop",
+   "db": -21,
+   "xfade": 1.5
+  },
+  "jet_hover": {
+   "kind": "loop",
+   "db": -20,
+   "xfade": 1.5
+  },
+  "big_roar": {
+   "kind": "loop",
+   "db": -18
+  },
+  "gleiter": {
+   "kind": "loop",
+   "db": -22
+  },
+  "jet_land": {
+   "kind": "shot",
+   "peak": -2,
+   "tail": 0.6
+  },
+  "jet_liftoff": {
+   "kind": "shot",
+   "peak": -2,
+   "tail": 0.8
+  },
+  "servo": {
+   "kind": "shot",
+   "peak": -4,
+   "tail": 0.1
+  },
+  "clunk": {
+   "kind": "shot",
+   "peak": -3,
+   "at_peak": 0.01,
+   "length": 0.5,
+   "tail": 0.25
+  },
+  "ramp_hydraulics": {
+   "kind": "shot",
+   "peak": -3,
+   "tail": 0.4
+  }
+ }
+}
