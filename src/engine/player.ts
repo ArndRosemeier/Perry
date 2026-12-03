@@ -45,6 +45,8 @@ export class PlayerBody {
   onBelt = false;
   private airTime = 0;
   private jumping = false;
+  /** Seconds left in which the shaft's field lets go of the rider, for a jump at a stop. */
+  private hop = 0;
 
   constructor(
     private readonly world: CollisionWorld,
@@ -96,8 +98,18 @@ export class PlayerBody {
       dirZ = fz * c - fx * s;
     }
 
-    const shaft = this.shaftAt();
-    if (shaft && !this.ride) shaft.enter(this.position.y, this.velocity.y);
+    // at a stop, Space with a direction held is a jump (to step out over a sill), not a ride up
+    if (this.hop > 0) this.hop -= dt;
+    if (this.ride && moving && input.hit("Space") && this.ride.arrived(this.position.y)) {
+      this.hop = (2 * JUMP_SPEED) / -GRAVITY + 0.05;
+      this.ride = null;
+      this.velocity.y = JUMP_SPEED;
+      this.onGround = false;
+      this.jumping = true;
+    }
+    const shaft = this.hop > 0 ? null : this.shaftAt();
+    // back into the field after a jump: it catches the rider gently, without the fall's speed
+    if (shaft && !this.ride) shaft.enter(this.position.y, this.jumping ? 0 : this.velocity.y);
     if (!shaft && this.ride) this.velocity.y = 0;
     this.ride = shaft;
 

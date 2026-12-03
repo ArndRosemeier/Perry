@@ -14,6 +14,8 @@ export const fieldState = { flow: 0.25, riderY: 0, active: 0 };
 const TUBE_IN = SHAFT_R;
 const TUBE_MID = SHAFT_R + SHAFT_WALL / 2;
 const TUBE_OUT = SHAFT_R + SHAFT_WALL;
+/** Inner edge of the landings at the doorways (the field reaches to SHAFT_R - 0.3). */
+const LANDING_IN = SHAFT_R - 0.45;
 
 function doorsAt(): { a: number; w: number; h: number }[] {
   return SHAFT_DOORS.map((d) => ({ a: d * DEG, w: SHAFT_DOOR_W, h: SHAFT_DOOR_H }));
@@ -56,6 +58,13 @@ function buildShaft(c0: GCtx) {
     tube(from, y);
     // the doorways of the stop
     drum(c, (TUBE_IN + TUBE_MID) / 2, TUBE_MID - TUBE_IN, y, y + SHAFT_DOOR_H + 1.6, 0, Math.PI * 2, c.G.bulkhead, doorsAt());
+    // a landing at each doorway, out into the field: the rider steps off onto it, level with the deck
+    for (const d of SHAFT_DOORS) {
+      const a = d * DEG;
+      const half = (SHAFT_DOOR_W / 2 + 0.15) / TUBE_IN;
+      c.b.add(arcSlab(LANDING_IN, TUBE_IN, a - half, a + half, y - 0.22, y, 6), c.M.trim, undefined, { uvScale: 2 });
+      c.b.add(arcSlab(LANDING_IN - 0.012, LANDING_IN, a - half, a + half, y - 0.16, y - 0.06, 6), c.M.lightCyan, undefined, K);
+    }
     from = y + SHAFT_DOOR_H + 1.6;
     if (from - chunkStart > 60) {
       c = chunk(c0);
