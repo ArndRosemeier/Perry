@@ -639,15 +639,12 @@ export function buildSpaceport(c: Ctx): Belt[] {
   // cargo waiting to be loaded, service cars, a fuel bowser
   crateStack(c, rng, -13, 0, 30, 0.2, 4);
   crateStack(c, rng, -15, 0, 36, 0.1, 3);
-  crateStack(c, rng, 11, 0, 34, -0.3, 3);
   crateStack(c, rng, 14, 0, 52, 1.4, 4);
   crateStack(c, rng, -30, 0, 78, 0.8, 5);
+  // parked service cars, out of the roads' way (the others are on duty: see traffic/)
+  car(c, -24, 52, 0.4);
+  car(c, 40, 52, -2.0, true);
   crateStack(c, rng, 38, 0, 84, -0.5, 4);
-  car(c, 9.5, 27, 2.6, true);
-  car(c, -9, 46, 0.4);
-  car(c, 22, 70, -1.2);
-  car(c, -22, 100, 1.9, true);
-  car(c, 70, 20, 0.3);
   b.at(-28.6, 0, 16.5, 30 * DEG, () => bowser(c));
   // low kerb lights along the walkway
   for (let z = 24; z <= 102; z += 13) {

@@ -20,6 +20,7 @@ import { OUTSIDE } from "./engine/cells";
 import { GCY, GIANT, MAIN_SHAFT, STOPS, insideGiant, toWorld, YAW } from "./world/giant/layout";
 import { fieldState } from "./world/giant/shaft";
 import { panoramaView } from "./world/giant/core";
+import { RobotCrew } from "./world/traffic/robots";
 
 const params = new URLSearchParams(location.search);
 const quality = params.get("quality") ?? "high";
@@ -76,6 +77,7 @@ async function start(): Promise<void> {
   await nextFrame();
   const world = buildWorld();
   scene.add(world.scene);
+  scene.add(world.traffic.object);
   const cells = world.giant.cells;
   scene.add(cells.root);
   if (params.has("nocull")) cells.culling = false;
@@ -158,6 +160,12 @@ async function start(): Promise<void> {
     }
   }
   scene.add(figure.object);
+  // the port's robot crew: Actors characters as robots, loaded while the game already runs
+  let crew: RobotCrew | null = null;
+  if (figure.character && !params.has("norobots")) {
+    crew = new RobotCrew({ share: figure.character, renderer, camera, scene, traffic: world.traffic, collision: world.collision });
+    scene.add(crew.object);
+  }
 
   // post-processing: bloom for lamps and screens, then tone mapping
   const size = renderer.getDrawingBufferSize(new THREE.Vector2());
@@ -223,6 +231,8 @@ async function start(): Promise<void> {
   const step = (dt: number) => {
     time += dt;
     body.update(dt, input, follow.yaw);
+    world.traffic.update(dt, body.position);
+    crew?.update(dt, camera.position);
     figure.object.position.copy(body.position);
     figure.object.rotation.y = body.yaw;
     if (body.ride) figure.object.position.y += Math.sin(time * 1.7) * 0.03 - 0.02;
@@ -235,6 +245,7 @@ async function start(): Promise<void> {
     const ride = body.ride && body.ride.spec === MAIN_SHAFT ? STOPS[body.ride.target]!.id : null;
     outsideVisible = cells.update(camera, p, dt, ride ? [`${ride}:lobby`, ride] : []);
     world.scene.visible = outsideVisible;
+    world.traffic.object.visible = outsideVisible;
     sky.visible = outsideVisible;
     renderer.shadowMap.autoUpdate = outsideVisible;
     sun.light.intensity = outsideVisible ? 3.4 : 0;
@@ -332,10 +343,25 @@ async function start(): Promise<void> {
       renderer.info.reset();
       composer.render();
     },
+    /** Renders one frame from a free camera (for overview shots); the game does not move. */
+    view(x: number, y: number, z: number, tx: number, ty: number, tz: number, fov = 58) {
+      camera.position.set(x, y, z);
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+      camera.lookAt(tx, ty, tz);
+      sun.update(new THREE.Vector3(tx, 0, tz), shipCentre, R + 8);
+      renderer.info.reset();
+      composer.render();
+      camera.fov = 58;
+      camera.updateProjectionMatrix();
+    },
     pause(on: boolean) {
       running = !on;
     },
     cells,
+    get crew() {
+      return crew;
+    },
     /** Draw calls and triangles of the last frame, and what the cells are doing. */
     stats() {
       const r = renderer.info.render;
@@ -362,6 +388,7 @@ async function start(): Promise<void> {
   (window as unknown as { perry: typeof api }).perry = api;
 
   renderer.setAnimationLoop(frame);
+  crew?.load().catch((err) => console.error("The robots could not be loaded.", err));
   if (params.has("skip")) hud.dismiss();
   else {
     await hud.ready();

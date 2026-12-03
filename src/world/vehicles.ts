@@ -72,6 +72,98 @@ function heightAt(prof: [number, number][], r: number): number {
   return prof[prof.length - 1]![1];
 }
 
+/** The lower hull's profile of a Space-Jet of diameter d: [radius, height above the hull's bottom]. */
+function lowerProfile(d: number): [number, number][] {
+  const R = d / 2;
+  const h = d * 0.2;
+  return [
+    [0.001, 0],
+    [R * 0.3, 0],
+    [R * 0.62, h * 0.12],
+    [R * 0.84, h * 0.27],
+    [R * 0.93, h * 0.36],
+    [R * 0.97, h * 0.4],
+  ];
+}
+
+/** Height of a Space-Jet's landing legs: how far its hull's bottom stands over the ground when landed. */
+export function jetLeg(d: number): number {
+  return d * 0.15;
+}
+
+/** Where a Space-Jet's boarding ramp hinges (landed frame) and how steep it stands when open. */
+export function jetRampHinge(d: number): { y: number; z: number; slope: number } {
+  return { y: jetLeg(d) - d * 0.2 * 0.1, z: (d / 2) * 0.12, slope: 22 * DEG };
+}
+
+/** A Space-Jet's four landing legs, extended, in the landed frame (feet on the ground at y = 0). */
+export function jetGear(c: Ctx, d: number): void {
+  const { b, M } = c;
+  const J = mats();
+  const R = d / 2;
+  const leg = jetLeg(d);
+  const y0 = leg;
+  const lower = lowerProfile(d);
+  for (let i = 0; i < 4; i++) {
+    const a = 45 * DEG + i * 90 * DEG;
+    const rTop = R * 0.5;
+    const yTop = y0 + heightAt(lower, rTop);
+    b.at(0, 0, 0, a, () => {
+      // gear bay door, folded down beside the strut
+      b.add(rounded(d * 0.05, d * 0.004, d * 0.09, d * 0.0015), M.gunmetal, transform(0, yTop - d * 0.001, rTop + d * 0.01, 0, -0.12), K);
+      const top = V(0, yTop - d * 0.008, rTop);
+      const knee = V(0, leg * 0.48, R * 0.6);
+      const foot = V(0, d * 0.012 + 0.08, R * 0.64);
+      // upper housing, piston, a torque link, the ankle and the pad
+      b.rod(M.strut, top, knee, d * 0.016, { segments: 16, collide: true });
+      b.sphere(J.rim, d * 0.019, top.x, top.y, top.z, { collide: false, segments: 14 });
+      b.cyl(J.rim, d * 0.019, d * 0.019, d * 0.012, knee.x, knee.y - d * 0.006, knee.z, { collide: false, segments: 16 });
+      b.rod(M.chrome, knee, foot, d * 0.0095, { segments: 14, collide: true });
+      const linkA = new THREE.Vector3().lerpVectors(top, knee, 0.72).add(V(0, 0, d * 0.022));
+      const linkB = new THREE.Vector3().lerpVectors(knee, foot, 0.45).add(V(0, 0, d * 0.022));
+      const linkM = new THREE.Vector3().lerpVectors(linkA, linkB, 0.5).add(V(0, 0, d * 0.02));
+      b.rod(M.gunmetal, linkA, linkM, d * 0.003, { segments: 6 });
+      b.rod(M.gunmetal, linkM, linkB, d * 0.003, { segments: 6 });
+      b.sphere(M.gunmetal, d * 0.012, foot.x, foot.y, foot.z, { collide: false, segments: 12 });
+      b.cyl(M.strut, d * 0.036, d * 0.044, d * 0.01, foot.x, 0.06, foot.z, { segments: 24 });
+      b.cyl(J.rim, d * 0.03, d * 0.036, 0.06, foot.x, 0, foot.z, { collide: false, segments: 24 });
+      // drag brace from the hull to the knee, and a hydraulic line down the strut
+      b.rod(M.strut, V(0, y0 + heightAt(lower, R * 0.36) - d * 0.004, R * 0.36), new THREE.Vector3().lerpVectors(top, knee, 0.8), d * 0.007, { segments: 10 });
+      b.rod(M.rubber, top.clone().add(V(d * 0.014, 0, 0)), knee.clone().add(V(d * 0.014, 0.05, 0)), d * 0.0022, { segments: 6 });
+    });
+  }
+}
+
+/** A Space-Jet's boarding ramp, lowered, in the landed frame. */
+export function jetRamp(c: Ctx, d: number): void {
+  const { b, M } = c;
+  const J = mats();
+  const R = d / 2;
+  const h = d * 0.2;
+  const y0 = jetLeg(d);
+  // boarding ramp from the ground lock: a tread plate with side skirts, handrails, lights
+  const hingeY = y0 - h * 0.1;
+  const slope = 22 * DEG;
+  const run = hingeY / Math.tan(slope);
+  const rl = hingeY / Math.sin(slope);
+  const rw = Math.max(1.3, R * 0.17);
+  const z0 = R * 0.12;
+  const along = (t: number, up = 0) => V(0, hingeY * (1 - t) + up, z0 + run * t);
+  const m = transform(0, hingeY / 2, z0 + run / 2, 0, slope);
+  b.add(rounded(rw, 0.08, rl, 0.03), M.deck, m.clone().multiply(transform(0, -0.04, 0)), { uv: "world" });
+  for (const s of [-1, 1]) {
+    b.add(rounded(0.06, 0.2, rl, 0.02), J.rim, m.clone().multiply(transform((s * (rw + 0.06)) / 2, -0.06, 0)), K);
+    b.add(new THREE.BoxGeometry(0.02, 0.02, rl * 0.96), M.lightWarm, m.clone().multiply(transform((s * (rw - 0.1)) / 2, 0.005, 0)), K);
+    const n = Math.max(2, Math.round(rl / 1.4));
+    for (let j = 0; j <= n; j++) {
+      const p = along(0.04 + (0.92 * j) / n).add(V((s * (rw + 0.02)) / 2, 0, 0));
+      b.rod(M.chrome, p, p.clone().add(V(0, 0.95, 0)), 0.018, { segments: 8 });
+    }
+    b.rod(M.chrome, along(0.04, 0.95).add(V((s * (rw + 0.02)) / 2, 0, 0)), along(0.96, 0.95).add(V((s * (rw + 0.02)) / 2, 0, 0)), 0.024, { segments: 8 });
+  }
+  b.add(new THREE.CircleGeometry(R * 0.11, 32), M.lightWarm, transform(0, hingeY - 0.02, 0, 0, Math.PI / 2), K);
+}
+
 export interface SpaceJetOptions {
   /** Landing struts down and the ground lock's ramp out. */
   landed?: boolean;
@@ -89,7 +181,7 @@ export function spaceJet(c: Ctx, d: number, o: SpaceJetOptions = {}): void {
   const J = mats();
   const R = d / 2;
   const landed = o.landed !== false;
-  const leg = landed ? d * 0.15 : 0;
+  const leg = landed ? jetLeg(d) : 0;
   const h = d * 0.2;
   const y0 = leg;
   const segs = 128;
@@ -97,14 +189,7 @@ export function spaceJet(c: Ctx, d: number, o: SpaceJetOptions = {}): void {
 
   // --- lower hull: a flat centre, a cone and a curved outer band, each its own lathe so the
   // seams between them stay crisp; trim rings sit in the seams
-  const lower: [number, number][] = [
-    [0.001, 0],
-    [R * 0.3, 0],
-    [R * 0.62, h * 0.12],
-    [R * 0.84, h * 0.27],
-    [R * 0.93, h * 0.36],
-    [R * 0.97, h * 0.4],
-  ];
+  const lower = lowerProfile(d);
   const lowerParts: [number, number][][] = [lower.slice(0, 2), lower.slice(1, 3), lower.slice(2)];
   for (const part of lowerParts) {
     const pts = part.length > 2 ? smooth(part, 14) : even(part, 4);
@@ -270,55 +355,8 @@ export function spaceJet(c: Ctx, d: number, o: SpaceJetOptions = {}): void {
     b.cyl(M.lightWarm, d * 0.008, d * 0.008, 0.02, p.x, p.y - 0.02, p.z, { collide: false, segments: 12 });
   }
   if (landed) {
-    for (let i = 0; i < 4; i++) {
-      const a = 45 * DEG + i * 90 * DEG;
-      const rTop = R * 0.5;
-      const yTop = y0 + heightAt(lower, rTop);
-      b.at(0, 0, 0, a, () => {
-        // gear bay door, folded down beside the strut
-        b.add(rounded(d * 0.05, d * 0.004, d * 0.09, d * 0.0015), M.gunmetal, transform(0, yTop - d * 0.001, rTop + d * 0.01, 0, -0.12), K);
-        const top = V(0, yTop - d * 0.008, rTop);
-        const knee = V(0, leg * 0.48, R * 0.6);
-        const foot = V(0, d * 0.012 + 0.08, R * 0.64);
-        // upper housing, piston, a torque link, the ankle and the pad
-        b.rod(M.strut, top, knee, d * 0.016, { segments: 16, collide: true });
-        b.sphere(J.rim, d * 0.019, top.x, top.y, top.z, { collide: false, segments: 14 });
-        b.cyl(J.rim, d * 0.019, d * 0.019, d * 0.012, knee.x, knee.y - d * 0.006, knee.z, { collide: false, segments: 16 });
-        b.rod(M.chrome, knee, foot, d * 0.0095, { segments: 14, collide: true });
-        const linkA = new THREE.Vector3().lerpVectors(top, knee, 0.72).add(V(0, 0, d * 0.022));
-        const linkB = new THREE.Vector3().lerpVectors(knee, foot, 0.45).add(V(0, 0, d * 0.022));
-        const linkM = new THREE.Vector3().lerpVectors(linkA, linkB, 0.5).add(V(0, 0, d * 0.02));
-        b.rod(M.gunmetal, linkA, linkM, d * 0.003, { segments: 6 });
-        b.rod(M.gunmetal, linkM, linkB, d * 0.003, { segments: 6 });
-        b.sphere(M.gunmetal, d * 0.012, foot.x, foot.y, foot.z, { collide: false, segments: 12 });
-        b.cyl(M.strut, d * 0.036, d * 0.044, d * 0.01, foot.x, 0.06, foot.z, { segments: 24 });
-        b.cyl(J.rim, d * 0.03, d * 0.036, 0.06, foot.x, 0, foot.z, { collide: false, segments: 24 });
-        // drag brace from the hull to the knee, and a hydraulic line down the strut
-        b.rod(M.strut, V(0, y0 + heightAt(lower, R * 0.36) - d * 0.004, R * 0.36), new THREE.Vector3().lerpVectors(top, knee, 0.8), d * 0.007, { segments: 10 });
-        b.rod(M.rubber, top.clone().add(V(d * 0.014, 0, 0)), knee.clone().add(V(d * 0.014, 0.05, 0)), d * 0.0022, { segments: 6 });
-      });
-    }
-    // boarding ramp from the ground lock: a tread plate with side skirts, handrails, lights
-    const hingeY = y0 - h * 0.1;
-    const slope = 22 * DEG;
-    const run = hingeY / Math.tan(slope);
-    const rl = hingeY / Math.sin(slope);
-    const rw = Math.max(1.3, R * 0.17);
-    const z0 = R * 0.12;
-    const along = (t: number, up = 0) => V(0, hingeY * (1 - t) + up, z0 + run * t);
-    const m = transform(0, hingeY / 2, z0 + run / 2, 0, slope);
-    b.add(rounded(rw, 0.08, rl, 0.03), M.deck, m.clone().multiply(transform(0, -0.04, 0)), { uv: "world" });
-    for (const s of [-1, 1]) {
-      b.add(rounded(0.06, 0.2, rl, 0.02), J.rim, m.clone().multiply(transform((s * (rw + 0.06)) / 2, -0.06, 0)), K);
-      b.add(new THREE.BoxGeometry(0.02, 0.02, rl * 0.96), M.lightWarm, m.clone().multiply(transform((s * (rw - 0.1)) / 2, 0.005, 0)), K);
-      const n = Math.max(2, Math.round(rl / 1.4));
-      for (let j = 0; j <= n; j++) {
-        const p = along(0.04 + (0.92 * j) / n).add(V((s * (rw + 0.02)) / 2, 0, 0));
-        b.rod(M.chrome, p, p.clone().add(V(0, 0.95, 0)), 0.018, { segments: 8 });
-      }
-      b.rod(M.chrome, along(0.04, 0.95).add(V((s * (rw + 0.02)) / 2, 0, 0)), along(0.96, 0.95).add(V((s * (rw + 0.02)) / 2, 0, 0)), 0.024, { segments: 8 });
-    }
-    b.add(new THREE.CircleGeometry(R * 0.11, 32), M.lightWarm, transform(0, hingeY - 0.02, 0, 0, Math.PI / 2), K);
+    jetGear(c, d);
+    jetRamp(c, d);
   }
   if (o.name) {
     for (const a of [0, Math.PI]) {
