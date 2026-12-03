@@ -4,8 +4,10 @@ import { SHAFT_R, CY, DECKS } from "./korvette/layout";
 import type { PanoramaSlot } from "./korvette/interior";
 
 /** The visible field of the antigrav shaft: faint rings that drift the way the rider is pulled. */
-export function shaftField(): { mesh: THREE.Mesh; update(dt: number, flow: number, riderY: number, active: number): void } {
-  const top = DECKS[DECKS.length - 1]!.y + 2.8;
+export function shaftField(o: { radius?: number; y0?: number; y1?: number } = {}): { mesh: THREE.Mesh; update(dt: number, flow: number, riderY: number, active: number): void } {
+  const top = o.y1 ?? DECKS[DECKS.length - 1]!.y + 2.8;
+  const bottom = o.y0 ?? 0;
+  const radius = o.radius ?? SHAFT_R - 0.14;
   const mat = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -27,8 +29,8 @@ export function shaftField(): { mesh: THREE.Mesh; update(dt: number, flow: numbe
         gl_FragColor = vec4(vec3(0.35, 0.85, 1.0) * a * 1.6, a);
       }`,
   });
-  const g = new THREE.CylinderGeometry(SHAFT_R - 0.14, SHAFT_R - 0.14, top, 40, 1, true);
-  g.translate(0, top / 2, 0);
+  const g = new THREE.CylinderGeometry(radius, radius, top - bottom, 48, 1, true);
+  g.translate(0, (top + bottom) / 2, 0);
   const mesh = new THREE.Mesh(g, mat);
   mesh.name = "shaftField";
   mesh.renderOrder = 10;

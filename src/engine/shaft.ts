@@ -15,6 +15,9 @@ export interface ShaftSpec {
   radius: number;
   /** Bottom to top. */
   stops: ShaftStop[];
+  /** Top speed in m/s and acceleration in m/s² (an express shaft in a big ship is faster). */
+  maxSpeed?: number;
+  accel?: number;
 }
 
 export const SHAFT_MAX_SPEED = 7;
@@ -92,9 +95,11 @@ export class ShaftRide {
       return targetY;
     }
     // the fastest speed that still stops in time
-    const want = Math.sign(dist) * Math.min(SHAFT_MAX_SPEED, Math.sqrt(2 * SHAFT_ACCEL * Math.abs(dist)) + 0.15);
+    const top = this.spec.maxSpeed ?? SHAFT_MAX_SPEED;
+    const accel = this.spec.accel ?? SHAFT_ACCEL;
+    const want = Math.sign(dist) * Math.min(top, Math.sqrt(2 * accel * Math.abs(dist)) + 0.15);
     const dv = want - this.speed;
-    const maxDv = SHAFT_ACCEL * 1.6 * dt;
+    const maxDv = accel * 1.6 * dt;
     this.speed += Math.max(-maxDv, Math.min(maxDv, dv));
     const next = y + this.speed * dt;
     if ((targetY - next) * dist < 0) {

@@ -14,7 +14,7 @@ function setUvRect(geo: THREE.BufferGeometry, u0: number, v0: number, u1: number
 /** Door and room signs, all drawn into one texture. */
 export class SignAtlas {
   private readonly cols = 4;
-  private readonly rows = 20;
+  private readonly rows: number;
   private readonly cw = 512;
   private readonly ch = 128;
   private readonly cnv: HTMLCanvasElement;
@@ -24,7 +24,8 @@ export class SignAtlas {
   readonly material: THREE.MeshStandardMaterial;
   private readonly tex: THREE.CanvasTexture;
 
-  constructor() {
+  constructor(rows = 20) {
+    this.rows = rows;
     this.cnv = canvas(this.cols * this.cw, this.rows * this.ch, (ctx, w, h) => {
       ctx.fillStyle = "#101418";
       ctx.fillRect(0, 0, w, h);

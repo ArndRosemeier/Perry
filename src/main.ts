@@ -15,7 +15,11 @@ import { buildWorld } from "./world/build";
 import { holoShip, panoramaScreen, shaftField, transmitterMaterial } from "./world/effects";
 import { CY, DECKS, R, deckAt, insideHull } from "./world/korvette/layout";
 import { SUN_DIRECTION, createSky, skyEnvironment } from "./world/sky";
-import { START } from "./world/spaceport";
+import { START, beltAnimation } from "./world/spaceport";
+import { OUTSIDE } from "./engine/cells";
+import { GCY, GIANT, MAIN_SHAFT, STOPS, insideGiant, toWorld, YAW } from "./world/giant/layout";
+import { fieldState } from "./world/giant/shaft";
+import { panoramaView } from "./world/giant/core";
 
 const params = new URLSearchParams(location.search);
 const quality = params.get("quality") ?? "high";
@@ -72,6 +76,12 @@ async function start(): Promise<void> {
   await nextFrame();
   const world = buildWorld();
   scene.add(world.scene);
+  const cells = world.giant.cells;
+  scene.add(cells.root);
+  if (params.has("nocull")) cells.culling = false;
+  // fill light for the big ship's halls (always in the scene, so no shader ever changes)
+  const hemi = new THREE.HemisphereLight(0xe4ecf4, 0x4a4f57, 0);
+  scene.add(hemi);
 
   const sun = new Sun(SUN_DIRECTION, low ? 2048 : 4096);
   scene.add(sun.light, sun.light.target);
@@ -101,11 +111,28 @@ async function start(): Promise<void> {
     world.korvette.visible = true;
     field.mesh.visible = true;
     world.korvette.add(panoramaScreen(world.interior.panorama, target.texture));
+    // and the big ship's from its centre: near enough to the hull to skip the ship itself
+    const big = new THREE.WebGLCubeRenderTarget(low ? 512 : 1024, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+    const bigCam = new THREE.CubeCamera(GIANT.radius + 34, 9000, big);
+    bigCam.position.copy(toWorld(0, GCY, 0));
+    cells.root.visible = false;
+    bigCam.update(renderer, scene);
+    cells.root.visible = true;
+    panoramaView.value = big.texture;
   }
 
   const input = new Input(canvas);
   const body = new PlayerBody(world.collision, world.shafts);
+  body.belts = world.belts;
   body.teleport(START.x, START.y + 0.05, START.z, START.yaw);
+  {
+    // ?at=<stop> starts inside the big ship, at one of its shaft's stops
+    const at = STOPS.find((s) => s.id === params.get("at"));
+    if (at) {
+      const p = toWorld(0, at.y, 9);
+      body.teleport(p.x, p.y + 0.05, p.z, YAW);
+    }
+  }
   const follow = new FollowCamera(camera, world.collision);
   follow.yaw = START.yaw;
 
@@ -163,10 +190,26 @@ async function start(): Promise<void> {
   let time = 0;
   let inside = false;
   let envBlend = 0;
-  const english = (name: string) => DECKS.find((d) => d.name === name)?.en ?? "Landing field";
+  const english = (name: string) => DECKS.find((d) => d.name === name)?.en ?? STOPS.find((s) => s.name === name)?.en ?? "Landing field";
+  const fogOut = { color: new THREE.Color(0xbcd2e4), density: 0.00042 };
+  const fogIn = { color: new THREE.Color(0x232a33), density: 0.0016 };
+  const fog = scene.fog as THREE.FogExp2;
+  let giantBlend = 0;
+  renderer.info.autoReset = false;
+  let outsideVisible = true;
 
   const place = (): Place => {
     const p = body.position;
+    if (cells.playerCell !== OUTSIDE) {
+      const area = world.giant.areaOf(cells.playerCell);
+      const st = STOPS.find((s) => s.id === area);
+      const ship = "TERRANIA · Schlachtschiff der STARDUST-Klasse";
+      if (area === "shaft") return { place: ship, name: "Hauptschacht", sub: "Main antigrav shaft · 800 m" };
+      if (area === "engines") return { place: ship, name: "Deck 21 · Triebwerksring", sub: body.onBelt ? "Rollkorridor · 18 impulse engines" : "18 impulse engines · 108 fusion reactors" };
+      if (st) return { place: ship, name: `Deck ${st.deck} · ${st.name}`, sub: st.en };
+    }
+    if (Math.hypot(p.x - GIANT.x, p.z - GIANT.z) < 420) return { place: "Terrania Raumhafen", name: "Landefeld TERRANIA", sub: "Landing field · under the 800 m Schlachtschiff" };
+    if (body.onBelt) return { place: "Terrania Raumhafen", name: "Gleitband", sub: "Moving walkway to the TERRANIA" };
     if (insideHull(p.x, p.y + 1, p.z) && p.y > 3) {
       const d = deckAt(p.y) ?? DECKS.reduce((a, b) => (Math.abs(b.y - p.y) < Math.abs(a.y - p.y) ? b : a));
       return { place: "Korvette K-21 · Solare Flotte", name: `Deck ${d.n} · ${d.name}`, sub: d.en };
@@ -188,8 +231,26 @@ async function start(): Promise<void> {
     follow.update(dt, input, body.position);
 
     const p = body.position;
-    inside = insideHull(camera.position.x, camera.position.y, camera.position.z);
-    const deck = insideHull(p.x, p.y + 1, p.z) && p.y > 3 ? (deckAt(p.y)?.n ?? DECKS.reduce((a, b) => (Math.abs(b.y - p.y) < Math.abs(a.y - p.y) ? b : a)).n) : 0;
+    // the big ship: what can be seen from here, what must be built, what can go
+    const ride = body.ride && body.ride.spec === MAIN_SHAFT ? STOPS[body.ride.target]!.id : null;
+    outsideVisible = cells.update(camera, p, dt, ride ? [`${ride}:lobby`, ride] : []);
+    world.scene.visible = outsideVisible;
+    sky.visible = outsideVisible;
+    renderer.shadowMap.autoUpdate = outsideVisible;
+    sun.light.intensity = outsideVisible ? 3.4 : 0;
+    const inGiant = cells.cameraCell !== OUTSIDE || insideGiant(camera.position);
+    const g = inGiant && cells.cameraCell !== "lock" ? 1 : 0;
+    giantBlend += Math.sign(g - giantBlend) * Math.min(Math.abs(g - giantBlend), dt / 0.6);
+    fog.color.copy(fogOut.color).lerp(fogIn.color, giantBlend);
+    fog.density = fogOut.density + (fogIn.density - fogOut.density) * giantBlend;
+    hemi.intensity = (cells.cameraCell !== OUTSIDE ? 0.55 : 0) + 0.65 * giantBlend;
+    fieldState.riderY = p.y;
+    fieldState.flow = body.ride && body.ride.spec === MAIN_SHAFT ? body.velocity.y * 0.9 + 0.25 : 0.25;
+    fieldState.active = body.ride && body.ride.spec === MAIN_SHAFT && !body.ride.arrived(p.y) ? 1 : 0;
+    for (const f of beltAnimation) f(dt);
+
+    inside = insideHull(camera.position.x, camera.position.y, camera.position.z) || inGiant;
+    const deck = cells.playerCell !== OUTSIDE ? world.giant.areaOf(cells.playerCell) : insideHull(p.x, p.y + 1, p.z) && p.y > 3 ? (deckAt(p.y)?.n ?? DECKS.reduce((a, b) => (Math.abs(b.y - p.y) < Math.abs(a.y - p.y) ? b : a)).n) : 0;
     rig.update(dt, p, deck);
     sun.update(p, shipCentre, R + 8);
 
@@ -209,7 +270,7 @@ async function start(): Promise<void> {
     if (ground !== null) {
       blob.position.set(p.x, ground + 0.02, p.z);
       const lift = Math.max(0, p.y - ground);
-      (blob.material as THREE.MeshBasicMaterial).opacity = (insideHull(p.x, p.y + 1, p.z) || Math.hypot(p.x, p.z) < 30 ? 0.85 : 0.0) * Math.max(0, 1 - lift / 3);
+      (blob.material as THREE.MeshBasicMaterial).opacity = (insideHull(p.x, p.y + 1, p.z) || Math.hypot(p.x, p.z) < 30 || !outsideVisible || cells.playerCell !== OUTSIDE ? 0.85 : 0.0) * Math.max(0, 1 - lift / 3);
     }
 
     field.update(dt, body.ride ? body.velocity.y * 0.9 + 0.25 : 0.25, p.y, body.ride && !body.ride.arrived(p.y) ? 1 : 0);
@@ -224,6 +285,9 @@ async function start(): Promise<void> {
       const here = body.ride.nearest(p.y);
       hud.setShaft(body.ride.stops, here, body.ride.target, (s) => english(s.name));
       hud.setHint(body.ride.arrived(p.y) ? "<b>Space</b> up <span class='sep'>|</span> <b>C</b> down <span class='sep'>|</span> walk out with <b>W A S D</b>" : `Antigrav field · to ${body.ride.stops[body.ride.target]!.name}`);
+    } else if (body.onBelt) {
+      hud.setShaft(null, 0, 0, () => "");
+      hud.setHint("Gleitband · stand still and it carries you · <b>W A S D</b> to walk along");
     } else {
       hud.setShaft(null, 0, 0, () => "");
       hud.setHint(input.locked ? "<b>W</b><b>A</b><b>S</b><b>D</b> walk <span class='sep'>|</span> <b>Shift</b> run <span class='sep'>|</span> <b>Esc</b> free the mouse" : "Click to look around <span class='sep'>|</span> <b>W</b><b>A</b><b>S</b><b>D</b> walk <span class='sep'>|</span> <b>Shift</b> run");
@@ -234,11 +298,14 @@ async function start(): Promise<void> {
   const timer = new THREE.Timer();
   timer.connect(document);
   let running = true;
+  let frames = 0;
   const frame = () => {
     if (!running) return;
     timer.update();
     step(Math.min(0.05, timer.getDelta()));
+    renderer.info.reset();
     composer.render();
+    frames++;
   };
 
   // for tests and screenshots: drive the game from the console
@@ -262,10 +329,31 @@ async function start(): Promise<void> {
     /** Advances the game by `seconds` in fixed steps, without waiting for real time. */
     advance(seconds: number, dt = 1 / 60) {
       for (let t = 0; t < seconds; t += dt) step(dt);
+      renderer.info.reset();
       composer.render();
     },
     pause(on: boolean) {
       running = !on;
+    },
+    cells,
+    /** Draw calls and triangles of the last frame, and what the cells are doing. */
+    stats() {
+      const r = renderer.info.render;
+      return { calls: r.calls, triangles: r.triangles, geometries: renderer.info.memory.geometries, cells: { ...cells.stats }, cameraCell: cells.cameraCell, playerCell: cells.playerCell, visible: [...cells.visible], frames };
+    },
+    /** Like teleport, but in the big ship's frame (its axis, its ramp toward +Z). */
+    local(x: number, y: number, z: number, yaw = 0, camYaw = yaw, pitch = 0.12, distance = 4.2) {
+      const p = toWorld(x, y, z);
+      api.teleport(p.x, p.y, p.z, yaw + YAW, camYaw + YAW, pitch, distance);
+    },
+    /** Walks straight to a stop of the big ship's main shaft. */
+    goto(id: string, dz = 9, yaw = YAW) {
+      const st = STOPS.find((s) => s.id === id);
+      if (!st) return;
+      const p = toWorld(0, st.y, dz);
+      body.teleport(p.x, p.y + 0.05, p.z, yaw);
+      follow.yaw = yaw;
+      follow.snap();
     },
     state() {
       return { x: body.position.x, y: body.position.y, z: body.position.z, gait: body.gait, onGround: body.onGround, ride: body.ride ? body.ride.target : null, place: place() };

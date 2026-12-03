@@ -113,6 +113,8 @@ export class Builder {
   readonly extras: THREE.Object3D[] = [];
   castShadow = true;
   receiveShadow = true;
+  /** Off: only invisible colliders (`collider`) go into the collision mesh, nothing that is drawn. */
+  collide = true;
 
   get matrix(): THREE.Matrix4 {
     return this.stack[this.stack.length - 1]!;
@@ -143,7 +145,7 @@ export class Builder {
     geo.applyMatrix4(m);
     if (m.determinant() < 0) reverseWinding(geo);
     const visible = o.visible !== false && mat !== null;
-    if (o.collide !== false) {
+    if (o.collide !== false && (this.collide || !visible)) {
       const c = new THREE.BufferGeometry();
       c.setAttribute("position", geo.getAttribute("position").clone());
       this.colliders.push(c);

@@ -6,12 +6,15 @@ import { hullMaterial, paintHull, ringBulgeProfile } from "./hull";
 import type { Ctx } from "./props";
 import { crateStack } from "./props";
 import { bowser, serviceCar, spaceJet } from "./vehicles";
+import { GIANT, LOCK, YAW, toWorld } from "./giant/layout";
+import type { Belt } from "../engine/belt";
+import { railing } from "./props";
 
 /** Where the player starts: outside the terminal's gate, looking at the ship. */
 export const START = { x: 6, y: 0, z: 118, yaw: Math.PI };
 
 /** Centre and radius of the big ship of the line that stands behind the Korvette. */
-export const GIANT = { x: -470, z: -640, radius: 400, clearance: 30 };
+export { GIANT };
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
@@ -408,51 +411,210 @@ function giant(b: Builder, c: Ctx): void {
   });
   const mat = hullMaterial(maps, "giantHull");
   mat.bumpScale = 3;
-  const hull = new THREE.Mesh(new THREE.SphereGeometry(R, 192, 128), mat);
+  // the hull leaves a hole round the lower pole, where the lock's drum hangs under it
+  const poleCut = Math.asin((LOCK.rOut - 1) / R);
+  const hull = new THREE.Mesh(new THREE.SphereGeometry(R, 192, 128, 0, TAU, 0, Math.PI - poleCut), mat);
   hull.position.set(x, cy, z);
   // turn it so the marking faces the port
-  hull.rotation.y = Math.atan2(-x, -z) - 0.45;
+  hull.rotation.y = YAW - 0.45;
   hull.castShadow = false;
   hull.receiveShadow = false;
   hull.name = "giantHull";
   b.extra(hull);
-  b.at(x, 0, z, 0, () => {
+  b.at(x, 0, z, YAW, () => {
     const ring = new THREE.LatheGeometry(ringBulgeProfile(R, 24, 15), 160).toNonIndexed();
     ring.computeVertexNormals();
     cylinderUv(ring, 60);
     b.add(ring, M.hullDark, transform(0, cy, 0), { uv: "keep", collide: false });
-    for (let i = 0; i < 36; i++) {
-      const a = i * 10 * DEG;
-      b.rod(M.trim, polar(R + 20, a, cy), polar(R + 29, a, cy), 8, { segments: 16, r2: 9.5 });
-      b.rod(M.lightAmber, polar(R + 28.6, a, cy), polar(R + 29.2, a, cy), 3.2, { segments: 12 });
+    // the 18 field nozzles of the impulse engines (cutaway: 18 Projektionsfelddüsen)
+    for (let i = 0; i < 18; i++) {
+      const a = i * 20 * DEG + 10 * DEG;
+      b.rod(M.trim, polar(R + 20, a, cy), polar(R + 30, a, cy), 10, { segments: 24, r2: 12 });
+      b.rod(M.steel, polar(R + 29.4, a, cy), polar(R + 31, a, cy), 12.2, { segments: 24, r2: 11.4 });
+      b.rod(M.consoleTop, polar(R + 30.6, a, cy), polar(R + 31.2, a, cy), 9.6, { segments: 24 });
+      b.rod(M.lightAmber, polar(R + 30.9, a, cy), polar(R + 31.3, a, cy), 3.6, { segments: 16 });
     }
-    // twenty-four landing struts, each as thick as a tower
-    for (let i = 0; i < 24; i++) {
-      const a = i * 15 * DEG + 7.5 * DEG;
+    // twelve telescopic landing struts, each as thick as a tower
+    for (let i = 0; i < 12; i++) {
+      const a = i * 30 * DEG + 15 * DEG;
       const rTop = R * 0.56;
       const top = polar(rTop, a, cy - Math.sqrt(R * R - rTop * rTop) + 4);
       const foot = polar(R * 0.8, a, 4);
       const mid = top.clone().lerp(foot, 0.5);
-      b.rod(M.strut, top, mid, 9, { segments: 16 });
-      b.rod(M.steel, mid, foot, 6, { segments: 16 });
-      b.cyl(M.strut, 20, 24, 4, foot.x, 0, foot.z, { collide: false, segments: 20 });
-      b.sphere(M.hullDark, 26, top.x, top.y - 4, top.z, { collide: false, scale: [1, 0.45, 1], segments: 16 });
+      b.rod(M.strut, top, mid, 11, { segments: 20, collide: false });
+      b.rod(M.steel, mid, foot, 7.5, { segments: 20, collide: false });
+      b.rod(M.trim, mid.clone().lerp(top, 0.03), mid.clone().lerp(foot, 0.03), 11.8, { segments: 20, collide: false });
+      b.cyl(M.strut, 22, 27, 4, foot.x, 0, foot.z, { segments: 24 });
+      b.cyl(M.trim, 16, 22, 2, foot.x, 4, foot.z, { collide: false, segments: 24 });
+      b.sphere(M.hullDark, 30, top.x, top.y - 4, top.z, { collide: false, scale: [1, 0.45, 1], segments: 20 });
+      // what the player can bump into: the lower leg
+      b.collider(new THREE.CylinderGeometry(8, 8, 40, 10), new THREE.Matrix4().compose(foot.clone().lerp(mid, 0.25), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), mid.clone().sub(foot).normalize()), new THREE.Vector3(1, 1, 1)));
     }
-    // lower pole lock with its ramp, lit: the scale of the thing against people
-    b.cyl(M.hullDark, 46, 40, clearance - 12, 0, 12, 0, { collide: false, segments: 32 });
-    b.cyl(M.lightWarm, 30, 30, 0.6, 0, 11.6, 0, { collide: false, segments: 32 });
-    b.add(new THREE.BoxGeometry(34, 2, 70), M.hullDark, transform(0, 6.5, 66, 0, 0.17), { collide: false });
-    b.collider(new THREE.CylinderGeometry(R * 0.82, R * 0.82, 40, 24), transform(0, 20, 0));
+    // --- the ground lock: a drum under the lower pole, open toward the port, with its ramp ---
+    const { y: ly, rOut, doorHalf, doorH, rampEnd } = LOCK;
+    const gap = Math.asin(doorHalf / rOut);
+    const drumTop = cy - Math.sqrt(R * R - rOut * rOut) + 1.5;
+    const drum = arcSlab(rOut - 0.8, rOut, gap, TAU - gap, ly, drumTop, 96);
+    cylinderUv(drum, 6);
+    b.add(drum, M.hullDark, undefined, { uv: "keep" });
+    const lintel = arcSlab(rOut - 0.8, rOut, -gap, gap, ly + doorH, drumTop, 16);
+    cylinderUv(lintel, 6);
+    b.add(lintel, M.hullDark, undefined, { uv: "keep" });
+    // its underside, a lit rim, and a band of lamps round it
+    b.add(arcSlab(0, rOut, 0, TAU, ly - 1.2, ly - 0.8, 96), M.hullDark, undefined, { uv: "world", collide: false });
+    b.add(arcSlab(rOut - 0.8, rOut + 0.6, gap, TAU - gap, ly - 1.2, ly + 0.6, 96), M.trim, undefined, { uv: "keep", collide: false });
+    for (let i = 0; i < 24; i++) {
+      const a = i * 15 * DEG + 7.5 * DEG;
+      if (Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < gap + 2 * DEG) continue;
+      const p = polar(rOut + 0.05, a, ly + 3);
+      b.block(M.lightWarm, 1.6, 0.25, 0.1, p.x, p.y, p.z, a + Math.PI / 2, { collide: false, uv: "keep" });
+    }
+    // the ramp: the lock's outer leaf, lowered to the apron
+    const run = rampEnd - rOut;
+    const len = Math.hypot(run, ly);
+    const pitch = Math.atan2(ly, run);
+    const rampM = (dx: number, lift: number, along = 0.5) => {
+      const zz = rOut + run * along;
+      const yy = ly * (1 - along);
+      return transform(dx, yy + lift * Math.cos(pitch), zz + lift * Math.sin(pitch), 0, pitch);
+    };
+    b.add(new THREE.BoxGeometry(doorHalf * 2, 0.8, len), M.deck, rampM(0, -0.4), { uvScale: 4 });
+    for (const sd of [-1, 1]) {
+      b.add(new THREE.BoxGeometry(0.6, 1.6, len), M.hullDark, rampM(sd * (doorHalf + 0.3), -0.2), {});
+      b.add(new THREE.BoxGeometry(0.12, 0.06, len - 1), M.lightWarm, rampM(sd * (doorHalf - 0.3), 0.03), { collide: false, uv: "keep" });
+      const n = 12;
+      for (let i = 0; i < n; i++) {
+        const t0 = 0.03 + (0.94 * i) / n;
+        const t1 = 0.03 + (0.94 * (i + 1)) / n;
+        const pa = new THREE.Vector3(sd * (doorHalf + 0.1), ly * (1 - t0) + 0.6, rOut + run * t0);
+        const pb = new THREE.Vector3(sd * (doorHalf + 0.1), ly * (1 - t1) + 0.6, rOut + run * t1);
+        railing(c, pa, pb);
+      }
+      // hydraulic rams under the ramp
+      for (const t of [0.35, 0.7]) {
+        const top = new THREE.Vector3(sd * (doorHalf - 3), ly * (1 - t) - 0.9, rOut + run * t);
+        b.rod(M.strut, top, new THREE.Vector3(sd * (doorHalf - 3), 0, rOut + run * t - 6), 0.6, { segments: 12, collide: false });
+      }
+    }
+    for (let i = 1; i < 40; i++) b.add(new THREE.BoxGeometry(doorHalf * 2 - 2, 0.03, 0.12), M.trim, rampM(0, 0.015, i / 40), { collide: false, uv: "keep" });
+    b.add(new THREE.BoxGeometry(doorHalf * 2, 0.03, 1.2), M.hazard, rampM(0, 0.02, 0.985), { collide: false });
+    // landing field marks round the drum
+    for (const [rr, w] of [
+      [rampEnd + 8, 0.8],
+      [rOut + 30, 0.4],
+    ] as const) {
+      b.add(arcSlab(rr - w / 2, rr + w / 2, 0, TAU, 0.004, 0.016, 160), M.paintYellow, undefined, { collide: false });
+    }
   });
 }
 
-export function buildSpaceport(c: Ctx): void {
+/** Where the moving walkway to the big ship runs: from beside the Korvette's field to the foot of its ramp. */
+export function beltLine(): { a: THREE.Vector3; b: THREE.Vector3 } {
+  const end = toWorld(0, 0, LOCK.rampEnd + 4);
+  const dir = end.clone().setY(0).normalize();
+  return { a: dir.clone().multiplyScalar(52), b: end };
+}
+
+/**
+ * The Gleitband: two moving walkways side by side across the apron, out to the big ship and
+ * back, with a lit median and glass balustrades. Returns the belts for the player's physics.
+ */
+function gleitband(c: Ctx): Belt[] {
+  const { b, M } = c;
+  const { a, b: e } = beltLine();
+  const d = e.clone().sub(a);
+  const len = d.length();
+  const yaw = Math.atan2(d.x, d.z);
+  const tex = beltTexture();
+  tex.repeat.set(1, len / 1.6);
+  const surf = new THREE.MeshStandardMaterial({ name: "beltSurface", map: tex, roughness: 0.55, metalness: 0.4 });
+  const y = 0.3;
+  const W = 2.6;
+  const belts: Belt[] = [];
+  b.at(a.x, 0, a.z, yaw, () => {
+    // body, median, kerbs and the ramps at both ends
+    b.block(M.trim, W * 2 + 2.6, y - 0.02, len, 0, 0, len / 2, 0, { collide: false });
+    for (const sd of [-1, 1]) {
+      const x = sd * (W / 2 + 0.6);
+      const g = new THREE.BoxGeometry(W, 0.04, len);
+      if (sd > 0) g.rotateY(Math.PI);
+      b.add(g, surf, transform(x, y - 0.02, len / 2), { uv: "keep" });
+      // balustrade: glass on posts, a lit handrail
+      const xo = sd * (W + 1.0);
+      b.block(M.white, 0.3, 0.9, len, xo, 0, len / 2, 0, { uvScale: 3 });
+      b.add(new THREE.BoxGeometry(0.04, 0.9, len - 1), M.glass, transform(xo, 1.35, len / 2), { collide: false, uv: "keep" });
+      b.add(new THREE.BoxGeometry(0.14, 0.08, len), M.trim, transform(xo, 1.84, len / 2), { collide: false, uv: "keep" });
+      b.add(new THREE.BoxGeometry(0.06, 0.03, len), M.lightCyan, transform(xo - sd * 0.08, 1.8, len / 2), { collide: false, uv: "keep" });
+      b.collider(new THREE.BoxGeometry(0.4, 2.2, len), transform(xo, 1.1, len / 2));
+      // ramps up onto the belt
+      for (const [zz, s] of [
+        [-1.4, 1],
+        [len + 1.4, -1],
+      ] as const) {
+        b.add(new THREE.BoxGeometry(W, 0.06, 3), M.deck, transform(x, y / 2 - 0.03, zz, 0, s * Math.atan2(y, 2.8)), {});
+      }
+      belts.push({ a: new THREE.Vector3(), b: new THREE.Vector3(), y, halfWidth: W / 2, speed: 22, ramp: 70 });
+    }
+    // the median: a lit strip and lamp posts
+    b.block(M.white, 1.0, 0.5, len, 0, 0, len / 2, 0, {});
+    b.add(new THREE.BoxGeometry(0.2, 0.03, len), M.lightCyan, transform(0, 0.51, len / 2), { collide: false, uv: "keep" });
+    for (let s = 20; s < len - 10; s += 40) {
+      b.cyl(M.white, 0.1, 0.14, 3.2, 0, 0.5, s, { segments: 10, collide: false });
+      b.block(M.trim, 1.6, 0.12, 0.4, 0, 3.7, s, 0, { collide: false });
+      b.block(M.lightWarm, 1.4, 0.04, 0.3, 0, 3.64, s, 0, { collide: false, uv: "keep" });
+    }
+  });
+  // the belts' ends in the world: the one on local +X runs out to the ship, the other back
+  const side = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+  const off = W / 2 + 0.6;
+  belts[0]!.a.copy(e).addScaledVector(side, -off);
+  belts[0]!.b.copy(a).addScaledVector(side, -off);
+  belts[1]!.a.copy(a).addScaledVector(side, off);
+  belts[1]!.b.copy(e).addScaledVector(side, off);
+  for (const bt of belts) {
+    bt.a.y = y;
+    bt.b.y = y;
+  }
+  beltAnimation.push((dt) => (tex.offset.y -= (14 * dt) / 1.6));
+  // signs at both ends
+  c.kit.signs.plate(b, "GLEITBAND  ·  TERRANIA", "Schlachtschiff · Bodenschleuse 1", transform(a.x - Math.sin(yaw) * 2.5, 3.2, a.z - Math.cos(yaw) * 2.5, yaw + Math.PI), 6, "deck");
+  return belts;
+}
+
+/** Per-frame updates of the port's moving parts. */
+export const beltAnimation: ((dt: number) => void)[] = [];
+
+function beltTexture(): THREE.CanvasTexture {
+  return texture(
+    canvas(256, 256, (ctx, w, h) => {
+      ctx.fillStyle = "#2a2f35";
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 16; i++) {
+        ctx.fillStyle = i % 2 ? "#343a41" : "#2f353b";
+        ctx.fillRect(0, (i * h) / 16, w, h / 16 - 2);
+        ctx.fillStyle = "rgba(0,0,0,0.6)";
+        ctx.fillRect(0, ((i + 1) * h) / 16 - 2, w, 2);
+      }
+      // chevrons that show which way it runs
+      ctx.strokeStyle = "rgba(95,243,255,0.35)";
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(w * 0.3, h * 0.62);
+      ctx.lineTo(w * 0.5, h * 0.42);
+      ctx.lineTo(w * 0.7, h * 0.62);
+      ctx.stroke();
+    }),
+  );
+}
+
+export function buildSpaceport(c: Ctx): Belt[] {
   const { b, M } = c;
   const rng = new Rng(2040);
   apron(c);
   terminal(c);
   city(c, rng);
   giant(b, c);
+  const belts = gleitband(c);
 
   // neighbouring fields: Space-Jets of the standard 30 m type
   for (const [x, z, ry, name, r] of [
@@ -495,4 +657,5 @@ export function buildSpaceport(c: Ctx): void {
       b.cyl(M.lightWarm, 0.1, 0.1, 0.1, s * 3.6, 0.5, z, { collide: false, segments: 10 });
     }
   }
+  return belts;
 }

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 
 export interface LightSpotLike {
-  deck: number;
+  deck: number | string;
   position: THREE.Vector3;
   color: number;
   intensity: number;
@@ -38,7 +38,7 @@ export class LightRig {
     }
   }
 
-  update(dt: number, viewer: THREE.Vector3, deck: number): void {
+  update(dt: number, viewer: THREE.Vector3, deck: number | string): void {
     const n = this.slots.length;
     this.wanted.length = 0;
     const scored: { s: LightSpotLike; d: number }[] = [];

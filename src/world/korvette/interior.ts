@@ -28,7 +28,7 @@ import { arcWall, radialWall } from "./walls";
 
 /** A lamp the lighting rig may place a real light at. */
 export interface LightSpot {
-  deck: number;
+  deck: number | string;
   position: THREE.Vector3;
   color: number;
   intensity: number;

@@ -1,7 +1,8 @@
 # Perry
 
-A walk-in piece of the Perry Rhodan universe for the browser: the spaceport of Terrania, and a
-60 m Korvette of the Solar Fleet that you can board and explore deck by deck.
+A walk-in piece of the Perry Rhodan universe for the browser: the spaceport of Terrania, a
+60 m Korvette of the Solar Fleet that you can board and explore deck by deck, and beside it the
+800 m battleship TERRANIA of the STARDUST class, whose main decks you reach by its express shaft.
 
 Personal fan project. Perry Rhodan and everything belonging to it are the property of their
 rights holders; nothing from the novels, the cutaway drawings or any other publication is
@@ -59,6 +60,24 @@ adds a deck. The shaft opens at the lower pole, so the field also lifts you from
   | 2 | Hangar | a 14 m Space-Jet, rescue boats, a Shift, store rooms |
   | 1 | Verladeraum | loading room at the head of the ramp |
 
+- **TERRANIA, an 800 m Schlachtschiff of the STARDUST class**: a Gleitband (two moving
+  walkways) runs from the Korvette to its ground lock. Inside, an express antigrav shaft runs
+  800 m from the lower to the upper pole and stops at:
+
+  | Deck | Name | What is there |
+  | --- | --- | --- |
+  | 42 | Polgeschütz | the Transformkanone under the pole's dome, its fire control |
+  | 40 | Mannschaftsdeck | mess, ring corridor with cabins (four open), sick bay |
+  | 39 | Jägerhangar | 80 fighters and 110 three-man destroyers, launch catapults and hatches |
+  | 21 | Hauptzentrale | the main control room in the armoured core: panorama screen, podium, two rings of stations; a 270 m Rollkorridor out to the ring bulge with the 18 impulse engines and 108 fusion reactors |
+  | 18 | Kalup-Konverter | twelve converter columns of the linear drive, catwalks, drive control |
+  | 14 | Kaulquappen-Hangar | six bays, each with a 60 m Kaulquappe, service tower and launch lock |
+  | 4 | Space-Jet-Hangar | 14 of the 28 Space-Jets (30 m) on their pads |
+  | 1 | Bodenschleuse | ground lock and cargo hall with Shifts and service cars |
+
+  `?at=<stop>` starts at a stop (`lock`, `jets`, `boats`, `kalup`, `zentrale`, `fighters`,
+  `crew`, `gun`).
+
 The player is the only thing that moves, for now.
 
 ## Sources for the ship
@@ -69,6 +88,12 @@ The deck stack and room list follow the published cutaway drawings (Risszeichnun
 - Cutaway index of the series: <https://www.rz-journal.de/>
 - Perrypedia on the Korvette: <https://www.perrypedia.de/wiki/Korvette>
 - Perrypedia on the Space-Jet: <https://www.perrypedia.de/wiki/Space-Jet>
+- The big ship follows the cutaway of a STARDUST-class battleship by Rudolf Zengerle (issue 266):
+  <https://www.rz-journal.de/downl/0266.html>, and Perrypedia:
+  <https://www.perrypedia.de/wiki/STARDUST-Klasse>. From them: 42 main decks, deck 1 at the lower
+  pole, the Hauptzentrale in the armoured core, the Kalup converters, 18 engines in the ring
+  bulge with 108 fusion reactors, the Kaulquappen, Space-Jets, fighters and destroyers, the pole
+  gun on deck 42. Only some decks are walkable; the shaft passes the others behind shut doors.
 
 Two things differ from a strict reading on purpose. The hangar holds the small 14 m Space-Jet
 that the Korvette cutaway shows, because a 30 m one does not fit beside the central shaft; the
@@ -87,7 +112,20 @@ TypeScript, Vite and three.js; no model files. Everything is generated in code a
 
 Conventions: meters, +Y up, the ship's axis is the world's Y axis, the ramp points to +Z.
 
-For debugging, `window.perry` offers `teleport`, `advance`, `pause` and `state`; URL switches:
+The big ship (`src/world/giant/`) has far more geometry than can be drawn at once, so it is
+built and drawn in **cells** (`src/engine/cells.ts`): each hall, lobby and corridor is a cell,
+and cells see each other only through **portals** (doorways, the shaft's doors, the lock's
+mouth). Every frame the camera's cell is found, portals are walked and clipped to the screen,
+and only cells seen through them are drawn; the outside world is dropped altogether when no
+portal shows it, and the sun's shadow map stops updating. Cells are built lazily when the
+player comes near (or rides the shaft toward them), one per frame, and unloaded with their
+collision and lamps when long out of reach. Repeated things (jets, boats, fighters, consoles,
+reactors) are GPU instances with per-instance frustum culling and a far level of detail
+(`src/engine/instances.ts`), and big halls are split into chunks so the renderer culls by
+sector. `?nocull` switches portal culling off for comparison; `node scripts/giant-shots.mjs`
+takes screenshots inside the ship and logs draw calls and triangles.
+
+For debugging, `window.perry` offers `teleport`, `local` (a point in the big ship), `goto`, `advance`, `pause`, `state` and `stats`; URL switches:
 `?skip` (no start screen), `?quality=low`, `?noactor`, `?pack=<manifest url>`.
 
 ## Credits

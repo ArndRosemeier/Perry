@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { CollisionWorld } from "./collision";
 import type { Input } from "./input";
+import { type Belt, beltVelocity } from "./belt";
 import { ShaftRide, type ShaftSpec } from "./shaft";
 
 export const PLAYER_RADIUS = 0.3;
@@ -14,6 +15,7 @@ export type Gait = "idle" | "walk" | "run" | "float" | "fall";
 
 const _push = new THREE.Vector3();
 const _move = new THREE.Vector3();
+const _belt = new THREE.Vector3();
 
 /** The player's body: walking with capsule collision, and riding antigrav shafts. */
 export class PlayerBody {
@@ -29,6 +31,10 @@ export class PlayerBody {
   /** The shaft the player is in, if any. */
   ride: ShaftRide | null = null;
   private readonly rides: ShaftRide[];
+  /** Moving walkways (the list may change while the game runs). */
+  belts: Belt[] = [];
+  /** Whether the player stands on a moving walkway. */
+  onBelt = false;
   private airTime = 0;
 
   constructor(
@@ -118,10 +124,16 @@ export class PlayerBody {
     for (let i = 0; i < steps; i++) {
       if (this.onGround) this.velocity.y = STICK;
       else this.velocity.y += GRAVITY * h;
-      const idle = this.onGround && Math.abs(this.velocity.x) < 0.02 && Math.abs(this.velocity.z) < 0.02;
+      const idle = this.onGround && Math.abs(this.velocity.x) < 0.02 && Math.abs(this.velocity.z) < 0.02 && !this.onBelt;
       _move.copy(this.velocity).multiplyScalar(h);
       // Standing still on a slope: no gravity step, or the push-out would creep downhill.
       if (idle) _move.set(0, -0.004, 0);
+      // a moving walkway carries whoever stands on it
+      if (this.onGround && this.belts.length) {
+        beltVelocity(this.belts, this.position, _belt);
+        _move.addScaledVector(_belt, h);
+        this.onBelt = _belt.lengthSq() > 0;
+      } else this.onBelt = false;
       this.position.add(_move);
       this.world.resolveCapsule(this.position, PLAYER_RADIUS, PLAYER_HEIGHT, _push);
       const pushedUp = _push.y > Math.abs(_move.y) * 0.25 && _push.y > 1e-5;
