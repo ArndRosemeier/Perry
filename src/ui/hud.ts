@@ -46,7 +46,7 @@ export class Hud {
       "div",
       "keys",
       this.cover,
-      "<b>W</b><b>A</b><b>S</b><b>D</b> walk &nbsp;·&nbsp; <b>Shift</b> run &nbsp;·&nbsp; <b>Space</b> jump &nbsp;·&nbsp; <b>Mouse</b> look &nbsp;·&nbsp; <b>Wheel</b> camera distance<br/>In an antigrav shaft: <b>Space</b> up &nbsp;·&nbsp; <b>C</b> down &nbsp;·&nbsp; <b>1</b>–<b>6</b> straight to a deck",
+      "<b>W</b><b>A</b><b>S</b><b>D</b> walk &nbsp;·&nbsp; <b>Shift</b> run &nbsp;·&nbsp; <b>Space</b> jump &nbsp;·&nbsp; <b>Mouse</b> look &nbsp;·&nbsp; <b>Wheel</b> camera distance &nbsp;·&nbsp; <b>M</b> sound on/off<br/>In an antigrav shaft: <b>Space</b> up &nbsp;·&nbsp; <b>C</b> down &nbsp;·&nbsp; <b>1</b>–<b>6</b> straight to a deck",
     );
   }
 

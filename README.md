@@ -37,6 +37,7 @@ fails too, a simple stand-in figure is used.
 | `Shift` | run |
 | `Space` | jump (in an antigrav shaft: up) |
 | mouse | look (click to capture the mouse, `Esc` frees it); wheel changes the distance |
+| `M` | sound on and off |
 | `E` | in an antigrav shaft: up (as `Space`) |
 | `C` / `Q` | in an antigrav shaft: down |
 | `0` to `6` | in an antigrav shaft: straight to that level |
@@ -157,3 +158,38 @@ For debugging, `window.perry` offers `teleport`, `local` (a point in the big shi
   `NOTICE-ASSETS.md` lists every asset; the uniform here uses only garments without a credit
   requirement.
 - [three.js](https://threejs.org/) and [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh), MIT.
+
+## Sound
+
+`src/engine/audio.ts` is the sound engine (Web Audio): positional loops and one-shots, ambience
+beds, muffling between spaces, and a limiter on the master bus. Anything in the world can use the
+`sound` singleton:
+
+```ts
+import { sound } from "../engine/audio";
+const hum = sound.attach(object3D, "jet_hover", { ref: 10, doppler: true }); // follows the object
+hum.set({ volume: 0.6, rate: 1.1 });  // e.g. with speed or thrust
+hum.stop();
+sound.at(position, "reactor", { ref: 5, space: "korvette:3" }); // a loop in place
+sound.play("jet_land", position, { ref: 12 });                   // a one-shot
+```
+
+`ref` is the distance (m) within which a source plays at full level; sources beyond earshot stop
+by themselves and restart when the listener comes back. `space` is where the source is
+(`outside`, `korvette:<deck>`, `giant:<area>`): from another space it comes through muffled, or
+not at all (`muffle` in `src/world/sounds.ts`). `src/world/sounds.ts` also holds the beds of each
+place, the ships' machines, the shafts and the footsteps; `src/world/traffic/sounds.ts` gives the
+port's vehicles, Space-Jets, big ships, Gleiter and robots their sounds.
+
+The clips in `public/sounds/` were generated with ByteDance Seed Audio through OpenRouter; the
+prompts and how each clip is cut (loop crossfades, levels, single footfalls sliced from takes)
+are in `scripts/sounds/clips.json`, the cutting in `scripts/sounds/build.py`.
+`node scripts/sound-check.mjs` lists what plays in each place; `node scripts/sound-tour.mjs`
+records a tour to a .webm file.
+
+| Clip | Use |
+| --- | --- |
+| `spaceport`, `interior`, `hall`, `console`, `whoosh` | beds: apron, ship air, big halls, control rooms, shaft ride |
+| `reactor`, `kalup`, `air`, `transmitter`, `gun`, `engines`, `field`, `belt`, `ship_hover` | machine loops |
+| `service_car`, `tug`, `bowser`, `truck`, `hover_car`, `platform_hover`, `jet_hover`, `big_roar`, `gleiter` | vehicle loops |
+| `ship_takeoff`, `ship_landing`, `jet_liftoff`, `jet_land`, `flyby`, `ramp_hydraulics`, `robot`, `servo`, `clunk`, `chime`, `land`, `step_metal_1..4`, `step_concrete_1..4` | one-shots |

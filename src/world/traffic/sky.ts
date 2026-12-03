@@ -117,6 +117,8 @@ export class SphereShip {
  * flown one way, the cars spaced along them. They bank into the bends.
  */
 export class AirLanes {
+  /** Where each Gleiter is this frame (for its sound). */
+  readonly positions: THREE.Vector3[] = [];
   private readonly lanes: { curve: THREE.CatmullRomCurve3; length: number; speed: number; cars: { s: number; paint: number }[] }[] = [];
 
   constructor(seed: number) {
@@ -152,10 +154,11 @@ export class AirLanes {
   }
 
   update(time: number, fleets: Fleet[]): void {
+    let k = 0;
     for (const lane of this.lanes) {
       for (const car of lane.cars) {
         const u = (((car.s + (time * lane.speed) / lane.length) % 1) + 1) % 1;
-        const p = lane.curve.getPointAt(u);
+        const p = lane.curve.getPointAt(u, this.positions[k++] ?? (this.positions[k - 1] = new THREE.Vector3()));
         const t0 = lane.curve.getTangentAt(u);
         const t1 = lane.curve.getTangentAt((u + 0.004) % 1);
         const yaw = Math.atan2(t0.x, t0.z);

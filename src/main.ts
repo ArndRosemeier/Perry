@@ -20,6 +20,8 @@ import { OUTSIDE } from "./engine/cells";
 import { GCY, GIANT, MAIN_SHAFT, STOPS, insideGiant, toWorld, YAW } from "./world/giant/layout";
 import { fieldState } from "./world/giant/shaft";
 import { panoramaView } from "./world/giant/core";
+import { sound } from "./engine/audio";
+import { createSoundscape } from "./world/sounds";
 import { RobotCrew } from "./world/traffic/robots";
 
 const params = new URLSearchParams(location.search);
@@ -123,6 +125,7 @@ async function start(): Promise<void> {
     panoramaView.value = big.texture;
   }
 
+  const soundscape = createSoundscape(world, () => crew?.robots ?? []);
   const input = new Input(canvas);
   const body = new PlayerBody(world.collision, world.shafts);
   body.belts = world.belts;
@@ -205,6 +208,8 @@ async function start(): Promise<void> {
   let giantBlend = 0;
   renderer.info.autoReset = false;
   let outsideVisible = true;
+  let notice = "";
+  let noticeTime = 0;
 
   const place = (): Place => {
     const p = body.position;
@@ -291,6 +296,14 @@ async function start(): Promise<void> {
       (m.material as THREE.MeshStandardMaterial).emissiveIntensity = glowBase[i]! * (0.82 + 0.18 * Math.sin(time * (1.3 + (i % 5) * 0.37) + i));
     });
 
+    soundscape.update(dt, camera, body);
+    if (input.hit("KeyM")) {
+      sound.muted = !sound.muted;
+      notice = sound.muted ? "Sound off <span class='sep'>|</span> <b>M</b> to switch it on" : "Sound on";
+      noticeTime = 1.8;
+    }
+    noticeTime -= dt;
+
     hud.setPlace(place());
     if (body.ride) {
       const here = body.ride.nearest(p.y);
@@ -303,6 +316,7 @@ async function start(): Promise<void> {
       hud.setShaft(null, 0, 0, () => "");
       hud.setHint(input.locked ? "<b>W</b><b>A</b><b>S</b><b>D</b> walk <span class='sep'>|</span> <b>Shift</b> run <span class='sep'>|</span> <b>Esc</b> free the mouse" : "Click to look around <span class='sep'>|</span> <b>W</b><b>A</b><b>S</b><b>D</b> walk <span class='sep'>|</span> <b>Shift</b> run");
     }
+    if (noticeTime > 0) hud.setHint(notice);
     input.endFrame();
   };
 
@@ -359,6 +373,7 @@ async function start(): Promise<void> {
       running = !on;
     },
     cells,
+    sound,
     get crew() {
       return crew;
     },

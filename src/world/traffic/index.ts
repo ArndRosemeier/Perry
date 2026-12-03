@@ -199,13 +199,13 @@ export class Traffic {
   private readonly fleets: Fleet[] = [];
   private readonly jet: { body: Fleet; gear: Fleet; ramp: Fleet };
   private readonly jetGlows: THREE.Mesh[] = [];
-  private readonly platforms: { s: number }[] = [];
-  private readonly platformPath: Path;
+  readonly platforms: { s: number }[] = [];
+  readonly platformPath: Path;
   private readonly platformFleets: { loaded: Fleet; empty: Fleet };
   readonly ships: SphereShip[] = [];
   private readonly shipFleets: { hull: Fleet; legs: Fleet };
   private readonly shipGlows: THREE.Group[] = [];
-  private readonly air: AirLanes;
+  readonly air: AirLanes;
   private readonly gleiter: Fleet[];
   private readonly reservations = new Map<string, Vehicle>();
 
