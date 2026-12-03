@@ -178,7 +178,8 @@ sound.play("jet_land", position, { ref: 12 });                   // a one-shot
 by themselves and restart when the listener comes back. `space` is where the source is
 (`outside`, `korvette:<deck>`, `giant:<area>`): from another space it comes through muffled, or
 not at all (`muffle` in `src/world/sounds.ts`). `src/world/sounds.ts` also holds the beds of each
-place, the ships' machines, the shafts and the footsteps.
+place, the ships' machines, the shafts and the footsteps; `src/world/traffic/sounds.ts` gives the
+port's vehicles, Space-Jets, big ships, Gleiter and robots their sounds.
 
 The clips in `public/sounds/` were generated with ByteDance Seed Audio through OpenRouter; the
 prompts and how each clip is cut (loop crossfades, levels, single footfalls sliced from takes)

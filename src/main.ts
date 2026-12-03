@@ -125,7 +125,7 @@ async function start(): Promise<void> {
     panoramaView.value = big.texture;
   }
 
-  const soundscape = createSoundscape(world);
+  const soundscape = createSoundscape(world, () => crew?.robots ?? []);
   const input = new Input(canvas);
   const body = new PlayerBody(world.collision, world.shafts);
   body.belts = world.belts;

@@ -7,6 +7,8 @@ import { polar } from "../engine/builder";
 import { GIANT, MAIN_SHAFT, STOPS, insideGiant, toWorld } from "./giant/layout";
 import { DECKS, deckAt, insideHull } from "./korvette/layout";
 import type { World } from "./build";
+import type { Robot } from "./traffic/robots";
+import { trafficSounds } from "./traffic/sounds";
 
 /**
  * The soundscape of the port and the two ships: the air of each place (beds), the machines that
@@ -83,8 +85,9 @@ export interface Soundscape {
   update(dt: number, camera: THREE.Camera, body: PlayerBody): void;
 }
 
-export function createSoundscape(world: World): Soundscape {
+export function createSoundscape(world: World, robots: () => readonly Robot[] = () => []): Soundscape {
   sound.muffle = muffle;
+  const traffic = trafficSounds(world.traffic, robots);
   const cells = world.giant.cells;
   const ksp = (n: number) => `korvette:${n}`;
   const deckY = (n: number) => DECKS.find((d) => d.n === n)!.y;
@@ -226,6 +229,7 @@ export function createSoundscape(world: World): Soundscape {
       air = body.onGround ? 0 : air + dt;
       wasGround = body.onGround;
 
+      traffic(dt);
       sound.update(dt, camera, space);
     },
   };
