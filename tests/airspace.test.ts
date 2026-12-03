@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { type Obstacle, PADS, SHIPS, nearest } from "../src/world/traffic/airspace";
 import { JET_TIMES, JetPad } from "../src/world/traffic/jets";
 import { sphereClearance, sphereNozzles } from "../src/world/traffic/models";
+import { GIANT } from "../src/world/giant/layout";
 import { AirLanes, SphereShip } from "../src/world/traffic/sky";
 
 /** Every point a flying thing passes, sampled along its day. */
@@ -104,5 +105,29 @@ describe("airspace", () => {
       });
     }
     expect(all).toBeGreaterThan(40);
+  });
+
+  it("keeps the big ships apart from each other and from the Space-Jets", () => {
+    // tracks are compared as places, whatever the time: no two ever share a piece of sky
+    const tracks = SHIPS.map(shipTrack);
+    let worst = Infinity;
+    for (const a of tracks[0]!) for (const b of tracks[1]!) worst = Math.min(worst, a.p.distanceTo(b.p) - a.r - b.r);
+    expect(worst).toBeGreaterThan(100);
+    for (const p of PADS) {
+      const jet = jetTrack(p);
+      let near = Infinity;
+      for (const t of tracks) for (const s of t) for (const q of jet) near = Math.min(near, q.distanceTo(s.p) - s.r);
+      expect(near).toBeGreaterThan(80);
+    }
+  });
+
+  it("keeps the standing ships well apart from the Korvette, the TERRANIA and each other", () => {
+    const fields = SHIPS.flatMap((s) => [s.from, s.to].map((f) => ({ f, r: s.d / 2 })));
+    for (const { f, r } of fields) {
+      // the Korvette (30 m) at the origin
+      expect(Math.hypot(f.x, f.z) - r - 30).toBeGreaterThan(300);
+      expect(Math.hypot(f.x - GIANT.x, f.z - GIANT.z) - GIANT.radius - r).toBeGreaterThan(250);
+    }
+    for (let i = 0; i < fields.length; i++) for (let j = i + 1; j < fields.length; j++) expect(fields[i]!.f.distanceTo(fields[j]!.f) - fields[i]!.r - fields[j]!.r).toBeGreaterThan(150);
   });
 });

@@ -7,11 +7,11 @@ import { cityTowers, towerExtent } from "../spaceport";
 /** The two pads where Space-Jets come and go: their heading, and the ways in and out. */
 export const PADS = [
   { id: "pad1", x: 125, z: -25, heading: -90 * DEG, phase: 12, inDir: 70 * DEG, outDir: 150 * DEG },
-  { id: "pad2", x: -120, z: -35, heading: 90 * DEG, phase: 125, inDir: -100 * DEG, outDir: -62 * DEG },
+  { id: "pad2", x: -120, z: -35, heading: 90 * DEG, phase: 125, inDir: -100 * DEG, outDir: 0 * DEG },
 ];
 
 /** Fields of the big ships on the edge of the port, clear of the city's towers and the TERRANIA. */
-export const SHIP_FIELDS = { a: new THREE.Vector3(560, 0, -330), b: new THREE.Vector3(-620, 0, 330), c: new THREE.Vector3(430, 0, 560), d: new THREE.Vector3(-700, 0, 80) };
+export const SHIP_FIELDS = { a: new THREE.Vector3(560, 0, -330), b: new THREE.Vector3(-600, 0, 400), c: new THREE.Vector3(430, 0, 560), d: new THREE.Vector3(-700, 0, 80) };
 /** The big ships: size and the two fields each goes between. */
 export const SHIPS = [
   { d: 200, from: SHIP_FIELDS.a, to: SHIP_FIELDS.b, phase: 95, stand: 120 },
