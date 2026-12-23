@@ -43,6 +43,10 @@ export class PlayerBody {
   belts: Belt[] = [];
   /** Whether the player stands on a moving walkway. */
   onBelt = false;
+  /** Pull downward (m/s²); less on small worlds. */
+  gravity = GRAVITY;
+  /** Below this height the player has fallen out of the world and is brought back. */
+  bottom = -50;
   private airTime = 0;
   private jumping = false;
   /** Seconds left in which the shaft's field lets go of the rider, for a jump at a stop. */
@@ -101,7 +105,7 @@ export class PlayerBody {
     // at a stop, Space with a direction held is a jump (to step out over a sill), not a ride up
     if (this.hop > 0) this.hop -= dt;
     if (this.ride && moving && input.hit("Space") && this.ride.arrived(this.position.y)) {
-      this.hop = (2 * JUMP_SPEED) / -GRAVITY + 0.05;
+      this.hop = (2 * JUMP_SPEED) / -this.gravity + 0.05;
       this.ride = null;
       this.velocity.y = JUMP_SPEED;
       this.onGround = false;
@@ -150,7 +154,7 @@ export class PlayerBody {
     let grounded = false;
     for (let i = 0; i < steps; i++) {
       if (this.onGround) this.velocity.y = STICK;
-      else this.velocity.y += GRAVITY * h;
+      else this.velocity.y += this.gravity * h;
       const idle = this.onGround && Math.abs(this.velocity.x) < 0.02 && Math.abs(this.velocity.z) < 0.02 && !this.onBelt;
       _move.copy(this.velocity).multiplyScalar(h);
       // Standing still on a slope: no gravity step, or the push-out would creep downhill.
@@ -196,7 +200,7 @@ export class PlayerBody {
     }
     this.onGround = grounded;
     this.airTime = grounded ? 0 : this.airTime + dt;
-    if (this.position.y < -50) this.teleport(0, 0.1, 60);
+    if (this.position.y < this.bottom) this.teleport(0, 0.1, 60);
   }
 
   /**

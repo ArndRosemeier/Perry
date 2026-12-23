@@ -3,6 +3,7 @@ import { Builder, DEG, TAU, arcSlab, cylinderUv, polar, transform } from "../eng
 import { Rng } from "../engine/rng";
 import { canvas, texture } from "../engine/textures";
 import { hullMaterial, paintHull, ringBulgeProfile } from "./hull";
+import { weather } from "./materials";
 import type { Ctx } from "./props";
 import { crateStack } from "./props";
 import { bowser, serviceCar, spaceJet } from "./vehicles";
@@ -108,53 +109,86 @@ function banner(lines: string[], w: number, h: number, dark: boolean): THREE.Can
   );
 }
 
-/** Office facades: white frames, blue-grey glazing, a few warm lit windows. Map and emissive map. */
-function facade(seed: number): { map: THREE.CanvasTexture; emissiveMap: THREE.CanvasTexture } {
-  const W = 512;
-  const H = 512;
-  const cols = 8;
+interface Facade {
+  map: THREE.CanvasTexture;
+  emissiveMap: THREE.CanvasTexture;
+  /** Green: roughness, blue: metalness, so the panes mirror the sky and the frames stay matt. */
+  surface: THREE.CanvasTexture;
+}
+
+/** Office facades, one repeat 14 m: ribbon windows, tall fins or a grid of bays; a few windows lit. */
+function facade(seed: number, style: 0 | 1 | 2 = 0): Facade {
+  const W = 1024;
+  const H = 1024;
+  const cols = [7, 14, 8][style]!;
   const rows = 4;
   const rng = new Rng(seed);
-  const lit: boolean[] = [];
-  for (let i = 0; i < cols * rows; i++) lit.push(rng.chance(0.12));
-  const draw = (emit: boolean) =>
+  const cells: { lit: number; tone: number }[] = [];
+  for (let i = 0; i < cols * rows; i++) cells.push({ lit: rng.chance(0.13) ? rng.range(0.4, 1) : 0, tone: rng.next() });
+  const cw = W / cols;
+  const ch = H / rows;
+  // the glazed share of a bay: left and right margin, sill, height
+  const [mx, sill, gh] = ([[0.02, 0.24, 0.56], [0.2, 0.06, 0.86], [0.1, 0.14, 0.68]] as const)[style];
+  const frame = ["#cdd1d4", "#b9bfc5", "#d3d0ca"][style]!;
+  const draw = (mode: "colour" | "light" | "surface") =>
     canvas(W, H, (ctx) => {
-      ctx.fillStyle = emit ? "#000000" : "#e9ecef";
+      ctx.fillStyle = mode === "colour" ? frame : mode === "light" ? "#000000" : "rgb(0,140,20)";
       ctx.fillRect(0, 0, W, H);
-      const cw = W / cols;
-      const ch = H / rows;
       for (let j = 0; j < rows; j++) {
         for (let i = 0; i < cols; i++) {
-          const x = i * cw + cw * 0.08;
-          const y = j * ch + ch * 0.22;
-          const w = cw * 0.84;
-          const h = ch * 0.62;
-          if (emit) {
-            if (lit[j * cols + i]) {
-              ctx.fillStyle = rng.chance(0.5) ? "#ffd9a0" : "#fff1d6";
-              ctx.fillRect(x, y, w, h);
-            }
+          const c = cells[j * cols + i]!;
+          const x = i * cw + cw * mx;
+          const y = j * ch + ch * sill;
+          const w = cw * (1 - 2 * mx);
+          const h = ch * gh;
+          if (mode === "light") {
+            if (!c.lit) continue;
+            ctx.fillStyle = `rgba(255,${200 + Math.round(c.tone * 30)},${140 + Math.round(c.tone * 60)},${c.lit})`;
+            ctx.fillRect(x, y, w, h);
             continue;
           }
-          const g = ctx.createLinearGradient(0, y, 0, y + h);
-          g.addColorStop(0, "#7d97ad");
-          g.addColorStop(0.5, "#3b5268");
-          g.addColorStop(1, "#2a3a4b");
-          ctx.fillStyle = lit[j * cols + i] ? "#c9b89a" : g;
+          if (mode === "surface") {
+            ctx.fillStyle = c.lit ? "rgb(0,60,90)" : `rgb(0,${22 + Math.round(c.tone * 26)},225)`;
+            ctx.fillRect(x, y, w, h);
+            continue;
+          }
+          const b = Math.round(c.tone * 22);
+          ctx.fillStyle = c.lit ? "#a8977a" : `rgb(${72 + b},${96 + b},${118 + b})`;
           ctx.fillRect(x, y, w, h);
-          ctx.fillStyle = "rgba(255,255,255,0.12)";
-          ctx.fillRect(x, y, w, h * 0.12);
-          ctx.fillStyle = "#d4d9de";
-          ctx.fillRect(x + w / 2 - 1, y, 2, h);
+          // a blind drawn part of the way, a transom, the reveal's shadow
+          if (c.tone > 0.7) {
+            ctx.fillStyle = "rgba(214,218,222,0.55)";
+            ctx.fillRect(x, y, w, h * (c.tone - 0.55));
+          }
+          ctx.fillStyle = "rgba(10,14,20,0.45)";
+          ctx.fillRect(x, y, w, 5);
+          ctx.fillRect(x, y, 4, h);
+          ctx.fillStyle = "rgba(210,214,218,0.9)";
+          ctx.fillRect(x + w / 2 - 2, y, 4, h);
+          if (style === 1) ctx.fillRect(x, y + h * 0.62, w, 4);
         }
-        // floor slab line
-        if (!emit) {
-          ctx.fillStyle = "#c9ced3";
-          ctx.fillRect(0, j * ch + ch * 0.9, W, ch * 0.06);
+        if (mode === "colour") {
+          // the floor slab's edge and the shadow under it
+          ctx.fillStyle = "rgba(255,255,255,0.35)";
+          ctx.fillRect(0, j * ch + ch * 0.965, W, ch * 0.02);
+          ctx.fillStyle = "rgba(20,26,34,0.28)";
+          ctx.fillRect(0, j * ch + ch * 0.985, W, ch * 0.015);
+        }
+      }
+      if (mode === "colour" && style === 1) {
+        for (let i = 0; i <= cols; i++) {
+          ctx.fillStyle = "rgba(255,255,255,0.3)";
+          ctx.fillRect(i * cw - 4, 0, 5, H);
+          ctx.fillStyle = "rgba(20,26,34,0.35)";
+          ctx.fillRect(i * cw + 3, 0, 5, H);
         }
       }
     });
-  return { map: texture(draw(false)), emissiveMap: texture(draw(true)) };
+  return { map: texture(draw("colour")), emissiveMap: texture(draw("light")), surface: texture(draw("surface"), { srgb: false }) };
+}
+
+function facadeMaterial(name: string, f: Facade, glow: number, tint = "#ffffff"): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({ name, color: tint, map: f.map, emissiveMap: f.emissiveMap, emissive: "#ffd7a0", emissiveIntensity: glow, roughnessMap: f.surface, metalnessMap: f.surface, roughness: 1, metalness: 1, envMapIntensity: 1.1 });
 }
 
 /** The apron: the ground, its painted lines and the Korvette's landing field. */
@@ -239,7 +273,7 @@ function terminal(c: Ctx): void {
     // five floors: white bands with dark glazing between, stepping back as they rise
     const floors = 5;
     const glaze = facade(71);
-    const glazing = new THREE.MeshStandardMaterial({ name: "terminalGlass", map: glaze.map, emissiveMap: glaze.emissiveMap, emissive: "#ffd7a0", emissiveIntensity: 0.5, roughness: 0.3, metalness: 0.25 });
+    const glazing = facadeMaterial("terminalGlass", glaze, 0.6);
     const blue = new THREE.MeshStandardMaterial({ name: "terranBlue", color: "#245ea8", roughness: 0.4, metalness: 0.2 });
     for (let f = 0; f < floors; f++) {
       const y = f * 6.5;
@@ -355,10 +389,15 @@ export function towerExtent(t: Tower): { r: number; top: number } {
 
 /** The city: white towers with glazed office floors, Terran-blue bands, banners and beacons. */
 function city(c: Ctx, rng: Rng): void {
-  const { b, M } = c;
+  const { b } = c;
+  // the towers' stone: a shade darker than the port's white, so the sun can model it
+  const stone = c.M.white.clone();
+  stone.name = "cityStone";
+  stone.color.set("#c3c7ca");
+  weather(stone, { scale: 60, dirt: 0.2, gloss: 0.1 });
+  const M = { white: stone };
   const facades = [0, 1, 2].map((i) => {
-    const f = facade(90 + i);
-    const m = new THREE.MeshStandardMaterial({ name: `facade${i}`, map: f.map, emissiveMap: f.emissiveMap, emissive: "#ffd7a0", emissiveIntensity: 0.55, roughness: 0.35, metalness: 0.2 });
+    const m = facadeMaterial(`facade${i}`, facade(90 + i, i as 0 | 1 | 2), 0.55, ["#ffffff", "#e6ebf0", "#f3ece2"][i]);
     m.userData.uvScale = 14;
     return m;
   });
@@ -661,7 +700,8 @@ export function buildSpaceport(c: Ctx): Belt[] {
     [-104, 30, 2.0, "SJ-12", 22],
     [150, -110, 0.6, "SJ-3", 22],
   ] as const) {
-    b.at(x, 0, z, ry, () => spaceJet(c, 30, { name }));
+    // SJ-7 is the player's own, and moves (src/space/jet.ts)
+    if (name !== "SJ-7") b.at(x, 0, z, ry, () => spaceJet(c, 30, { name }));
     b.at(x, 0, z, 0, () => {
       b.add(arcSlab(r - 0.2, r + 0.2, 0, TAU, 0.004, 0.016, 96), M.paintYellow, undefined, { collide: false });
       b.add(arcSlab(r + 1.6, r + 1.72, 0, TAU, 0.004, 0.016, 96), M.paintWhite, undefined, { collide: false });

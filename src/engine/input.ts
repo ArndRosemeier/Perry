@@ -7,6 +7,8 @@ export class Input {
   lookY = 0;
   wheel = 0;
   locked = false;
+  /** Whether the right mouse button is held. */
+  rightButton = false;
   private dragging = false;
   /** Called when the canvas is clicked while the pointer is free. */
   onEngage?: () => void;
@@ -21,6 +23,7 @@ export class Input {
     window.addEventListener("keyup", (e) => this.down.delete(e.code));
     window.addEventListener("blur", () => this.down.clear());
     element.addEventListener("mousedown", (e) => {
+      if (e.button === 2) this.rightButton = true;
       if (!this.locked) {
         this.dragging = true;
         if (e.button === 0) {
@@ -29,7 +32,10 @@ export class Input {
         }
       }
     });
-    window.addEventListener("mouseup", () => (this.dragging = false));
+    window.addEventListener("mouseup", (e) => {
+      if (e.button === 2) this.rightButton = false;
+      this.dragging = false;
+    });
     window.addEventListener("mousemove", (e) => {
       if (this.locked || this.dragging) {
         this.lookX += e.movementX;

@@ -16,6 +16,7 @@ precision highp float;
 varying vec3 vDir;
 uniform vec3 uSun;
 uniform float uClouds;
+uniform float uFade;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
 float noise(vec2 p) {
@@ -71,19 +72,23 @@ void main() {
   // below the horizon: the haze over the ground
   vec3 ground = vec3(0.42, 0.46, 0.50);
   col = mix(col, ground, smoothstep(0.0, -0.08, d.y));
-  gl_FragColor = vec4(col, 1.0);
+  gl_FragColor = vec4(col, uFade);
 }`;
 
 export function createSky(): THREE.Mesh {
   const mat = new THREE.ShaderMaterial({
     vertexShader: vertex,
     fragmentShader: fragment,
-    uniforms: { uSun: { value: SUN_DIRECTION.clone() }, uClouds: { value: 1 } },
+    uniforms: { uSun: { value: SUN_DIRECTION.clone() }, uClouds: { value: 1 }, uFade: { value: 1 } },
     side: THREE.BackSide,
     depthWrite: false,
     depthTest: true,
     fog: false,
     toneMapped: true,
+    // drawn with the solid things, but lets space show through as the player climbs
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.SrcAlphaFactor,
+    blendDst: THREE.OneMinusSrcAlphaFactor,
   });
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), mat);
   mesh.name = "sky";

@@ -7,6 +7,8 @@ export interface Figure {
   /** Shows the gait, with the feet keeping pace with `speed` (m/s). */
   setGait(gait: Gait, speed: number): void;
   update(dt: number): void;
+  /** Holds a pose by the name of its clip ("sit"); null goes back to the gaits. */
+  pose(clip: string | null): void;
   /** The Actors character behind the figure, when there is one (for tools and tests). */
   readonly character?: unknown;
 }
@@ -26,7 +28,7 @@ export function placeholderFigure(): Figure {
   head.position.y = 1.62;
   body.castShadow = head.castShadow = true;
   g.add(body, head);
-  return { object: g, setGait() {}, update() {} };
+  return { object: g, setGait() {}, update() {}, pose() {} };
 }
 
 export interface ActorOptions {
@@ -64,10 +66,11 @@ export async function loadActor(o: ActorOptions): Promise<Figure> {
     }
   });
   // have the clips in memory before the first step, so changing gait never waits on the network
-  await Promise.all(Object.values(CLIPS).map((id) => character.loadClip(id).catch(() => undefined)));
+  await Promise.all([...Object.values(CLIPS), "sit"].map((id) => character.loadClip(id).catch(() => undefined)));
 
   let current: Gait = "idle";
   let rate = 1;
+  let posed: string | null = null;
   // The character keeps its own object's height (feet on its ground); the game moves this holder.
   const holder = new THREE.Group();
   holder.name = "player";
@@ -75,7 +78,14 @@ export async function loadActor(o: ActorOptions): Promise<Figure> {
   return {
     object: holder,
     character,
+    pose(clip) {
+      if (clip === posed) return;
+      posed = clip;
+      rate = 1;
+      void character.play(clip ?? CLIPS[current], 0.25);
+    },
     setGait(gait, speed) {
+      if (posed) return;
       if (gait !== current) {
         const same = CLIPS[gait] === CLIPS[current];
         current = gait;
@@ -99,21 +109,20 @@ interface Dressable {
 }
 
 /**
- * Solar Fleet service dress in the fleet's pale green: fitted top and trousers, a dark belt,
- * boots. Built from whatever the pack offers, so an older pack still gives a dressed character.
+ * Solar Fleet service dress in the fleet's pale green: a ribbed service
+ * pullover, field trousers and boots. Built from whatever the pack offers, so an older pack
+ * still gives a dressed character.
  */
 async function dress(character: Dressable): Promise<void> {
   const have = new Set(character.catalog.garments.map((g) => g.id));
   const pick = (...ids: string[]) => ids.find((id) => have.has(id));
-  const top = pick("longsleeve", "tshirt");
-  const legs = pick("future-trousers", "jeans", "tights");
-  const belt = pick("future-belt");
-  const feet = pick("work-boots", "ankle-boots", "leather-boots", "sneakers");
-  const outfit = ["briefs", top, legs, belt, feet].filter((g): g is string => !!g && have.has(g));
+  const top = pick("fisherman-sweater", "longsleeve", "tshirt");
+  const legs = pick("cargo-pants", "future-trousers", "jeans", "tights");
+  const feet = pick("ankle-boots", "work-boots", "leather-boots", "sneakers");
+  const outfit = ["briefs", top, legs, feet].filter((g): g is string => !!g && have.has(g));
   const colors: Record<string, string> = {};
-  if (top) colors[top] = "#8fae7c";
-  if (legs) colors[legs] = "#819f70";
-  if (belt) colors[belt] = "#23262b";
+  if (top) colors[top] = "#71846a";
+  if (legs) colors[legs] = "#5c6e57";
   if (feet) colors[feet] = "#1b1d21";
   if (top && legs) await character.set({ outfit, garmentColors: colors });
   else if (character.catalog.outfits.some((p) => p.id === "casual")) await character.wear("casual");
