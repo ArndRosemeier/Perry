@@ -85,6 +85,8 @@ export class Sun {
   constructor(
     readonly direction: THREE.Vector3,
     mapSize: number,
+    /** three's soft shadows add the bias without minding a reversed depth buffer, so its sign must turn. */
+    reversedDepth = false,
   ) {
     const l = new THREE.DirectionalLight(0xfff1dc, 3.4);
     l.castShadow = true;
@@ -97,7 +99,7 @@ export class Sun {
     cam.near = 10;
     cam.far = 700;
     cam.updateProjectionMatrix();
-    l.shadow.bias = -0.00025;
+    l.shadow.bias = reversedDepth ? 0.00025 : -0.00025;
     l.shadow.normalBias = 0.06;
     l.shadow.radius = 2.2;
     this.light = l;

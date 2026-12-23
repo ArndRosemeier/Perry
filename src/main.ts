@@ -10,6 +10,7 @@ import { Input } from "./engine/input";
 import { LightRig, Sun } from "./engine/lighting";
 import { PlayerBody } from "./engine/player";
 import { radialSpot } from "./engine/textures";
+import { ResolutionGovernor, SurfacePass } from "./engine/surfacepass";
 import { Hud, type Place } from "./ui/hud";
 import { buildWorld } from "./world/build";
 import { holoShip, panoramaScreen, shaftField, transmitterMaterial } from "./world/effects";
@@ -87,7 +88,7 @@ async function start(): Promise<void> {
   const hemi = new THREE.HemisphereLight(0xe4ecf4, 0x4a4f57, 0);
   scene.add(hemi);
 
-  const sun = new Sun(SUN_DIRECTION, low ? 2048 : 4096);
+  const sun = new Sun(SUN_DIRECTION, low ? 2048 : 4096, renderer.capabilities.reversedDepthBuffer);
   scene.add(sun.light, sun.light.target);
   const rig = new LightRig(world.lights, low ? 6 : 10);
   scene.add(rig.group);
@@ -105,7 +106,7 @@ async function start(): Promise<void> {
   await nextFrame();
   {
     // the Zentrale's screen shows what stands around the ship
-    const target = new THREE.WebGLCubeRenderTarget(low ? 512 : 1024, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+    const target = new THREE.WebGLCubeRenderTarget(low ? 512 : 2048, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
     const cube = new THREE.CubeCamera(1, 9000, target);
     cube.position.set(0, CY + 2, 0);
     world.korvette.visible = false;
@@ -177,15 +178,24 @@ async function start(): Promise<void> {
   const target = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: low ? 0 : 4, stencilBuffer: false, depthTexture: new THREE.DepthTexture(size.x, size.y, params.get("depth") === "standard" ? THREE.UnsignedIntType : THREE.FloatType) });
   const composer = new EffectComposer(renderer, target);
   composer.addPass(new RenderPass(scene, camera));
+  // contact shadows, polished floors, and a guard against broken pixels
+  const surface = new SurfacePass(camera, !low);
+  composer.addPass(surface);
   const bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.3, 0.5, 1.2);
   if (!low) composer.addPass(bloom);
   composer.addPass(new OutputPass());
-  window.addEventListener("resize", () => {
+  const resize = () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight, false);
-    const s = renderer.getDrawingBufferSize(new THREE.Vector2());
-    composer.setSize(s.x / renderer.getPixelRatio(), s.y / renderer.getPixelRatio());
+    composer.setPixelRatio(renderer.getPixelRatio());
+    composer.setSize(window.innerWidth, window.innerHeight);
+  };
+  resize();
+  window.addEventListener("resize", resize);
+  const governor = new ResolutionGovernor(renderer.getPixelRatio(), Math.min(0.75, renderer.getPixelRatio()), (ratio) => {
+    renderer.setPixelRatio(ratio);
+    resize();
   });
 
   hud.progress(0.9, "Compiling shaders");
@@ -270,6 +280,7 @@ async function start(): Promise<void> {
     rig.update(dt, p, deck);
     sun.update(p, shipCentre, R + 8);
 
+    surface.ambient.set(0.18, 0.23, 0.29).multiplyScalar(inside ? 0.12 : 1);
     // indoors the sky no longer lights surfaces; a neutral room does
     const want = inside ? 1 : 0;
     if (envBlend !== want) {
@@ -327,7 +338,9 @@ async function start(): Promise<void> {
   const frame = () => {
     if (!running) return;
     timer.update();
-    step(Math.min(0.05, timer.getDelta()));
+    const dt = timer.getDelta();
+    if (!params.has("shots")) governor.frame(dt);
+    step(Math.min(0.05, dt));
     renderer.info.reset();
     composer.render();
     frames++;

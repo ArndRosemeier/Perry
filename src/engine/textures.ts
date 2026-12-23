@@ -98,6 +98,86 @@ export interface PanelOptions {
   seed?: number;
   /** Extra painting on the colour map. */
   extra?: Draw;
+  /** Fits some panels out: inset frames, louvres, access hatches, labels, handles. */
+  fitted?: boolean;
+}
+
+/** Draws the fittings of a panelled wall: the same ones on the colour map and on the height map. */
+function fittings(ctx: CanvasRenderingContext2D, cells: { x: number; y: number }[], cw: number, ch: number, bump: boolean, seed: number): void {
+  const rng = new Rng(seed);
+  const u = Math.min(cw, ch) / 100;
+  const box = (x: number, y: number, w: number, h: number, r: number) => {
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r);
+  };
+  const groove = (x: number, y: number, w: number, h: number, r: number) => {
+    ctx.strokeStyle = bump ? "#303030" : "rgba(22,28,36,0.42)";
+    ctx.lineWidth = u * 0.9;
+    box(x, y, w, h, r);
+    ctx.stroke();
+    if (!bump) {
+      ctx.strokeStyle = "rgba(255,255,255,0.16)";
+      ctx.lineWidth = u * 0.5;
+      box(x + u * 0.8, y + u * 0.8, w, h, r);
+      ctx.stroke();
+    }
+  };
+  for (const c of cells) {
+    const kind = rng.next();
+    const m = u * 9;
+    const x = c.x + m;
+    const y = c.y + m;
+    const w = cw - 2 * m;
+    const h = ch - 2 * m;
+    if (kind < 0.3) groove(x, y, w, h, u * 5);
+    else if (kind < 0.46) {
+      // louvres low in the panel
+      const lw = Math.min(w, u * 60);
+      const x0 = c.x + (cw - lw) / 2;
+      const y0 = c.y + ch - m - u * 26;
+      groove(x0 - u * 3, y0 - u * 3, lw + u * 6, u * 29, u * 2);
+      for (let i = 0; i < 6; i++) {
+        ctx.fillStyle = bump ? "#181818" : "rgba(14,18,24,0.8)";
+        box(x0, y0 + i * u * 4, lw, u * 2.1, u);
+        ctx.fill();
+      }
+    } else if (kind < 0.6) {
+      // an access hatch with quick-release screws
+      const hw = Math.min(w, u * 46);
+      const hh = Math.min(h, u * 58);
+      const x0 = c.x + cw - m - hw;
+      const y0 = c.y + ch * 0.5 - hh / 2;
+      ctx.fillStyle = bump ? "#989898" : "rgba(255,255,255,0.07)";
+      box(x0, y0, hw, hh, u * 3);
+      ctx.fill();
+      groove(x0, y0, hw, hh, u * 3);
+      for (const [sx, sy] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) {
+        ctx.fillStyle = bump ? "#404040" : "rgba(30,36,44,0.6)";
+        ctx.beginPath();
+        ctx.arc(x0 + u * 5 + sx * (hw - u * 10), y0 + u * 5 + sy * (hh - u * 10), u * 1.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = bump ? "#404040" : "rgba(20,24,30,0.7)";
+      box(x0 + hw / 2 - u * 7, y0 + hh - u * 14, u * 14, u * 4, u * 1.5);
+      ctx.fill();
+    } else if (kind < 0.74) {
+      // a conduit cover running the panel's height
+      const cx = c.x + cw * (rng.chance(0.5) ? 0.2 : 0.78);
+      ctx.fillStyle = bump ? "#c0c0c0" : "rgba(255,255,255,0.09)";
+      ctx.fillRect(cx - u * 5, c.y, u * 10, ch);
+      for (const s of [-1, 1]) {
+        ctx.fillStyle = bump ? "#303030" : "rgba(20,26,34,0.45)";
+        ctx.fillRect(cx + s * u * 5 - u * 0.5, c.y, u, ch);
+      }
+      for (const f of [0.2, 0.8]) {
+        ctx.fillStyle = bump ? "#e0e0e0" : "rgba(30,36,44,0.35)";
+        ctx.fillRect(cx - u * 6.5, c.y + ch * f - u * 2, u * 13, u * 4);
+      }
+    } else if (!bump && kind < 0.8) {
+      ctx.fillStyle = "rgba(214,120,34,0.8)";
+      ctx.fillRect(c.x + m, c.y + ch - m - u * 4, u * 16, u * 1.6);
+    }
+  }
 }
 
 /** A tiling panelled surface: colour, height (seams lie lower) and roughness. */
@@ -156,6 +236,7 @@ export function panels(o: PanelOptions): PanelSet {
         }
       });
     }
+    if (o.fitted) fittings(ctx, cells, cw, ch, false, seed + 40);
     o.extra?.(ctx, w, h);
     if (o.grain) grain(ctx, w, h, o.grain, seed + 3);
   });
@@ -186,6 +267,7 @@ export function panels(o: PanelOptions): PanelSet {
         }
       });
     }
+    if (o.fitted) fittings(ctx, cells, cw, ch, true, seed + 40);
     grain(ctx, w, h, 10, seed + 5);
   });
   const rough = canvas(size, size, (ctx, w, h) => {

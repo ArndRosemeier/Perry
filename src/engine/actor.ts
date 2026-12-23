@@ -99,21 +99,20 @@ interface Dressable {
 }
 
 /**
- * Solar Fleet service dress in the fleet's pale green: fitted top and trousers, a dark belt,
- * boots. Built from whatever the pack offers, so an older pack still gives a dressed character.
+ * Solar Fleet service dress in the fleet's pale green: a ribbed service
+ * pullover, field trousers and boots. Built from whatever the pack offers, so an older pack
+ * still gives a dressed character.
  */
 async function dress(character: Dressable): Promise<void> {
   const have = new Set(character.catalog.garments.map((g) => g.id));
   const pick = (...ids: string[]) => ids.find((id) => have.has(id));
-  const top = pick("longsleeve", "tshirt");
-  const legs = pick("future-trousers", "jeans", "tights");
-  const belt = pick("future-belt");
-  const feet = pick("work-boots", "ankle-boots", "leather-boots", "sneakers");
-  const outfit = ["briefs", top, legs, belt, feet].filter((g): g is string => !!g && have.has(g));
+  const top = pick("fisherman-sweater", "longsleeve", "tshirt");
+  const legs = pick("cargo-pants", "future-trousers", "jeans", "tights");
+  const feet = pick("ankle-boots", "work-boots", "leather-boots", "sneakers");
+  const outfit = ["briefs", top, legs, feet].filter((g): g is string => !!g && have.has(g));
   const colors: Record<string, string> = {};
-  if (top) colors[top] = "#8fae7c";
-  if (legs) colors[legs] = "#819f70";
-  if (belt) colors[belt] = "#23262b";
+  if (top) colors[top] = "#71846a";
+  if (legs) colors[legs] = "#5c6e57";
   if (feet) colors[feet] = "#1b1d21";
   if (top && legs) await character.set({ outfit, garmentColors: colors });
   else if (character.catalog.outfits.some((p) => p.id === "casual")) await character.wear("casual");
