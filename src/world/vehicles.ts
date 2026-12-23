@@ -36,6 +36,11 @@ function mats(): VehicleMaterials {
       shiftDark,
     };
     vm.nozzle.userData.castShadow = false;
+    // a low sun mirrored in a whole flank would wash out the ship
+    for (const m of [vm.hull, vm.rim])
+      m.onBeforeCompile = (shader) => {
+        shader.fragmentShader = shader.fragmentShader.replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\nreflectedLight.directSpecular = 0.55 * (1.0 - exp(-reflectedLight.directSpecular / 0.55));");
+      };
   }
   return vm;
 }

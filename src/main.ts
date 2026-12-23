@@ -191,6 +191,9 @@ async function start(): Promise<void> {
   const surface = new SurfacePass(camera, !low);
   composer.addPass(surface);
   const bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.3, 0.5, 1.2);
+  // a sun glint on metal is hundreds of times brighter than white: without a limit it blooms over half the picture
+  const highPass = (bloom as unknown as { materialHighPassFilter: THREE.ShaderMaterial }).materialHighPassFilter;
+  highPass.fragmentShader = highPass.fragmentShader.replace("vec4 texel = texture2D( tDiffuse, vUv );", "vec4 texel = min(texture2D( tDiffuse, vUv ), vec4(5.0));");
   if (!low) composer.addPass(bloom);
   composer.addPass(new OutputPass());
   const resize = () => {

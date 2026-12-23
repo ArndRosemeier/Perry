@@ -157,7 +157,6 @@ void main() {
     };
     for (let i = 0; i < 4; i++) lamp(polar(4.6, (45 + i * 90) * DEG, JET_DECKS.main + 2.4), 0xffeedd, 15, 9);
     lamp(new THREE.Vector3(0, JET_DECKS.main + 1.6, 0), 0x62e8ff, 3, 5);
-    lamp(new THREE.Vector3(0, JET_DECKS.cockpit + 1.1, 2.9), 0x9fdcff, 0.25, 4);
     // under the hull, where one steps into the beam
     for (const s of [-1, 1]) {
       this.spots.push(new THREE.Vector3(s * 4, LEG - 0.9, 2));

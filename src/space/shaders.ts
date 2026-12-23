@@ -304,11 +304,12 @@ void main() {
   if (top.y < 0.0) discard;
   float t1 = top.y;
   vec2 hit = sphere(o, d, 0.9995);
-  if (hit.x > 0.0) t1 = hit.x;
+  bool ground = hit.y > hit.x && hit.x > 0.0; // a miss comes back as (1, -1)
+  if (ground) t1 = hit.x;
   vec3 thr;
   vec3 c = scatter(o, d, max(top.x, 0.0), t1, thr);
   // the bare sky counts for more than haze before the ground
-  c *= 1.0 + 0.25 * (hit.x > 0.0 ? 0.0 : 1.0);
+  c *= 1.0 + 0.25 * (ground ? 0.0 : 1.0);
   gl_FragColor = vec4(c, dot(thr, vec3(0.3333)));
 }`;
 
