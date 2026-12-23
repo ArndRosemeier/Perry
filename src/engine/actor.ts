@@ -7,6 +7,8 @@ export interface Figure {
   /** Shows the gait, with the feet keeping pace with `speed` (m/s). */
   setGait(gait: Gait, speed: number): void;
   update(dt: number): void;
+  /** Holds a pose by the name of its clip ("sit"); null goes back to the gaits. */
+  pose(clip: string | null): void;
   /** The Actors character behind the figure, when there is one (for tools and tests). */
   readonly character?: unknown;
 }
@@ -26,7 +28,7 @@ export function placeholderFigure(): Figure {
   head.position.y = 1.62;
   body.castShadow = head.castShadow = true;
   g.add(body, head);
-  return { object: g, setGait() {}, update() {} };
+  return { object: g, setGait() {}, update() {}, pose() {} };
 }
 
 export interface ActorOptions {
@@ -64,10 +66,11 @@ export async function loadActor(o: ActorOptions): Promise<Figure> {
     }
   });
   // have the clips in memory before the first step, so changing gait never waits on the network
-  await Promise.all(Object.values(CLIPS).map((id) => character.loadClip(id).catch(() => undefined)));
+  await Promise.all([...Object.values(CLIPS), "sit"].map((id) => character.loadClip(id).catch(() => undefined)));
 
   let current: Gait = "idle";
   let rate = 1;
+  let posed: string | null = null;
   // The character keeps its own object's height (feet on its ground); the game moves this holder.
   const holder = new THREE.Group();
   holder.name = "player";
@@ -75,7 +78,14 @@ export async function loadActor(o: ActorOptions): Promise<Figure> {
   return {
     object: holder,
     character,
+    pose(clip) {
+      if (clip === posed) return;
+      posed = clip;
+      rate = 1;
+      void character.play(clip ?? CLIPS[current], 0.25);
+    },
     setGait(gait, speed) {
+      if (posed) return;
       if (gait !== current) {
         const same = CLIPS[gait] === CLIPS[current];
         current = gait;

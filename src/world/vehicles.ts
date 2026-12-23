@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { DEG, TAU, polar, transform } from "../engine/builder";
+import { DEG, TAU, arcSlab, polar, transform } from "../engine/builder";
 import { panels } from "../engine/textures";
 import { type Ctx, console_, profileSlab, rounded, seat } from "./props";
 
@@ -168,6 +168,8 @@ export interface SpaceJetOptions {
   /** Landing struts down and the ground lock's ramp out. */
   landed?: boolean;
   name?: string;
+  /** Radius of an antigrav shaft through its middle: the hull is open there and the dome left unfurnished. */
+  open?: number;
 }
 
 /**
@@ -190,6 +192,7 @@ export function spaceJet(c: Ctx, d: number, o: SpaceJetOptions = {}): void {
   // --- lower hull: a flat centre, a cone and a curved outer band, each its own lathe so the
   // seams between them stay crisp; trim rings sit in the seams
   const lower = lowerProfile(d);
+  if (o.open) lower[0] = [o.open, 0];
   const lowerParts: [number, number][][] = [lower.slice(0, 2), lower.slice(1, 3), lower.slice(2)];
   for (const part of lowerParts) {
     const pts = part.length > 2 ? smooth(part, 14) : even(part, 4);
@@ -301,7 +304,7 @@ export function spaceJet(c: Ctx, d: number, o: SpaceJetOptions = {}): void {
   // --- cupola ring with its window band, then the dome
   const ringR = R * 0.33;
   const ringY = y0 + h;
-  b.cyl(J.rim, R * 0.31, ringR, h * 0.16, 0, ringY, 0, { segments: 64 });
+  b.cyl(J.rim, R * 0.31, ringR, h * 0.16, 0, ringY, 0, { segments: 64, open: !!o.open });
   b.cyl(M.glassDark, R * 0.3115, R * 0.326, h * 0.075, 0, ringY + h * 0.045, 0, { collide: false, segments: 64, open: true });
   for (let i = 0; i < 24; i++) {
     const a = (i * TAU) / 24;
@@ -321,7 +324,7 @@ export function spaceJet(c: Ctx, d: number, o: SpaceJetOptions = {}): void {
   const squash = new THREE.Matrix4().makeScale(1, 0.8, 1);
   for (let i = 0; i < 8; i++) {
     const rib = new THREE.TorusGeometry(domeR * 1.003, d * 0.0028, 6, 24, Math.PI / 2 - 0.16);
-    const m = new THREE.Matrix4().makeTranslation(0, cy, 0).multiply(new THREE.Matrix4().makeRotationY((i * TAU) / 8)).multiply(squash);
+    const m = new THREE.Matrix4().makeTranslation(0, cy, 0).multiply(new THREE.Matrix4().makeRotationY(((i + (o.open ? 0.5 : 0)) * TAU) / 8)).multiply(squash);
     b.add(rib, J.rim, m, K);
   }
   const crownY = cy + domeR * 0.8 * Math.cos(0.16);
@@ -332,23 +335,30 @@ export function spaceJet(c: Ctx, d: number, o: SpaceJetOptions = {}): void {
 
   // --- the control room under the dome: three stations round a centre column
   const k = Math.min(1, domeR / 4.2);
-  b.cyl(M.deck, domeR * 0.99, domeR * 0.99, 0.04, 0, cy - 0.03, 0, { collide: false, segments: 48 });
-  b.push(new THREE.Matrix4().makeTranslation(0, cy, 0).multiply(new THREE.Matrix4().makeScale(k, k, k)));
-  for (const a of [0, 120 * DEG, 240 * DEG]) {
-    const p = polar(1.6, a, 0);
-    seat(c, p.x, 0, p.z, a, { command: a === 0 });
-    const q = polar(2.5, a, 0);
-    console_(c, q.x, 0, q.z, a + Math.PI, { w: 1.7, variant: Math.round(a * 3) % 8 });
+  if (!o.open) {
+    b.cyl(M.deck, domeR * 0.99, domeR * 0.99, 0.04, 0, cy - 0.03, 0, { collide: false, segments: 48 });
+    b.push(new THREE.Matrix4().makeTranslation(0, cy, 0).multiply(new THREE.Matrix4().makeScale(k, k, k)));
+    for (const a of [0, 120 * DEG, 240 * DEG]) {
+      const p = polar(1.6, a, 0);
+      seat(c, p.x, 0, p.z, a, { command: a === 0 });
+      const q = polar(2.5, a, 0);
+      console_(c, q.x, 0, q.z, a + Math.PI, { w: 1.7, variant: Math.round(a * 3) % 8 });
+    }
+    b.cyl(M.gunmetal, 0.32, 0.38, 2.6, 0, 0, 0, { collide: false, segments: 24 });
+    b.cyl(M.lightCyan, 0.33, 0.33, 0.04, 0, 1.2, 0, { collide: false, segments: 24 });
+    b.pop();
   }
-  b.cyl(M.gunmetal, 0.32, 0.38, 2.6, 0, 0, 0, { collide: false, segments: 24 });
-  b.cyl(M.lightCyan, 0.33, 0.33, 0.04, 0, 1.2, 0, { collide: false, segments: 24 });
-  b.pop();
 
   // --- underside: landing gear bays, the ground lock, a lift beam emitter ring
   const lockR = R * 0.2;
-  b.cyl(J.rim, lockR, R * 0.17, h * 0.1, 0, y0 - h * 0.1, 0, { segments: 48 });
-  b.cyl(M.gunmetal, R * 0.15, R * 0.15, 0.02, 0, y0 - h * 0.1 - 0.01, 0, { collide: false, segments: 48 });
-  b.add(new THREE.TorusGeometry(R * 0.158, d * 0.0025, 6, 48), M.lightCyan, transform(0, y0 - h * 0.1 - 0.01, 0, 0, Math.PI / 2), K);
+  if (o.open) {
+    b.cyl(J.rim, lockR, R * 0.17, h * 0.1, 0, y0 - h * 0.1, 0, { segments: 48, open: true });
+    b.add(arcSlab(o.open, R * 0.171, 0, TAU, y0 - h * 0.1 - 0.02, y0 - h * 0.1 + 0.05, 64), M.gunmetal, undefined, { uv: "world" });
+  } else {
+    b.cyl(J.rim, lockR, R * 0.17, h * 0.1, 0, y0 - h * 0.1, 0, { segments: 48 });
+    b.cyl(M.gunmetal, R * 0.15, R * 0.15, 0.02, 0, y0 - h * 0.1 - 0.01, 0, { collide: false, segments: 48 });
+  }
+  b.add(new THREE.TorusGeometry(R * 0.158, d * 0.0025, 6, 48), M.lightCyan, transform(0, y0 - h * 0.1 - (o.open ? 0.02 : 0.01), 0, 0, Math.PI / 2), K);
   for (let i = 0; i < 8; i++) {
     const a = (i + 0.5) * (TAU / 8);
     const p = polar(R * 0.42, a, y0 + heightAt(lower, R * 0.42) - 0.01);

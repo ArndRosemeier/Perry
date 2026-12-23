@@ -47,7 +47,7 @@ function curve(p0: [number, number], c: [number, number], p1: [number, number], 
  * A workstation in the modern fit-out: a sculpted white desk on a dark pedestal, a glass touch
  * surface and a slim display on a stem. Its operator sits at +Z.
  */
-export function console_(c: Ctx, x: number, y: number, z: number, ry: number, o: { w?: number; variant?: number; tall?: boolean } = {}): void {
+export function console_(c: Ctx, x: number, y: number, z: number, ry: number, o: { w?: number; variant?: number; tall?: boolean; bare?: boolean } = {}): void {
   const { b, M, kit } = c;
   const w = o.w ?? 1.5;
   const v = o.variant ?? 0;
@@ -69,7 +69,7 @@ export function console_(c: Ctx, x: number, y: number, z: number, ry: number, o:
     const n = w > 1.3 ? 2 : 1;
     const gap = 0.05;
     const sw = (w - 0.1 - gap * (n - 1)) / n;
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < n && !o.bare; i++) {
       const sx = -w / 2 + 0.05 + sw / 2 + i * (sw + gap);
       const yaw = n === 2 ? (i === 0 ? 0.08 : -0.08) : 0;
       const cyD = 0.98 + hh / 2;

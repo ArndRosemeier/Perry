@@ -12,6 +12,7 @@ import { buildSpaceport } from "./spaceport";
 import type { Belt } from "../engine/belt";
 import { type Giant, buildGiant } from "./giant";
 import { MAIN_SHAFT } from "./giant/layout";
+import { PlayerJet } from "../space/jet";
 import { Traffic, buildTrafficStatics } from "./traffic";
 
 export interface World {
@@ -29,6 +30,8 @@ export interface World {
   belts: Belt[];
   /** Everything that moves on the port and in its sky. */
   traffic: Traffic;
+  /** The Space-Jet the player flies. */
+  jet: PlayerJet;
 }
 
 export function buildWorld(): World {
@@ -80,5 +83,7 @@ export function buildWorld(): World {
   const collision = new CollisionWorld(merged);
   const giant = buildGiant(M, kit, collision, lights, belts);
   const traffic = new Traffic({ b: new Builder(), M, kit });
-  return { scene, korvette, collision, shafts: [SHAFT, MAIN_SHAFT], lights, interior, materials: M, giant, belts, traffic };
+  const jet = new PlayerJet(M, kit);
+  lights.push(...jet.lights);
+  return { jet, scene, korvette, collision, shafts: [SHAFT, MAIN_SHAFT, jet.shaft], lights, interior, materials: M, giant, belts, traffic };
 }

@@ -3,6 +3,8 @@
 A walk-in piece of the Perry Rhodan universe for the browser: the spaceport of Terrania, a
 60 m Korvette of the Solar Fleet that you can board and explore deck by deck, and beside it the
 800 m battleship TERRANIA of the STARDUST class, whose main decks you reach by its express shaft.
+On the field stands the Space-Jet SJ-7: walk in, take the pilot's seat and fly her to any world of
+the solar system of the year 2405.
 
 Personal fan project. Perry Rhodan and everything belonging to it are the property of their
 rights holders; nothing from the novels, the cutaway drawings or any other publication is
@@ -46,10 +48,29 @@ The antigrav shaft is "intelligent": step in, say which way, and the field carri
 next deck and holds you level with its floor, so you walk straight out. Asking again on the way
 adds a deck. The shaft opens at the lower pole, so the field also lifts you from the apron.
 
+In the Space-Jet:
+
+| Keys | Does |
+| --- | --- |
+| `E` | take the pilot's seat; stand up again (when landed) |
+| `Space` / `C` | lift off, climb / sink |
+| `W` / `S` | thrust / brake |
+| mouse, arrows, `A` `D` | steer |
+| `Q` / `E` | roll |
+| `Tab` or `N` | navigation map of the solar system; click a world to make it the target |
+| `F` | autopilot to the target, with linear flight for far ones |
+| `L` | land by autopilot |
+| `X` | stop |
+| `G` | free fall: engines off, only gravity acts |
+| `V` | cockpit or outside view |
+| `H` | names of the worlds on or off |
+| `,` / `.` | time slower / faster |
+| right mouse button | look around |
+
 ## What is there
 
 - **Terrania spaceport**: apron with markings, the terminal, the city's towers, a kilometre-size
-  sphere ship as backdrop, three parked 30 m Space-Jets, vehicles and freight.
+  sphere ship as backdrop, parked 30 m Space-Jets, vehicles and freight.
 - **Korvette K-21**: hull with ring bulge, twelve landing struts, pole gun, ground lock and ramp.
 - **Six decks** on one pole-to-pole shaft:
 
@@ -97,6 +118,21 @@ adds a deck. The shaft opens at the lower pole, so the field also lifts you from
     `?norobots` leaves the robots out. `node scripts/traffic-shots.mjs` shoots the traffic at
     given moments (`perry.view(...)` gives a free camera).
 
+- **The Space-Jet SJ-7** (`src/space/jet.ts`): 30 m, on its own pad beside the Korvette. An
+  antigrav beam lifts you through the lower hatch to the main deck (bunks, mess, Kalup converter)
+  and on into the cockpit under the dome.
+- **The solar system in 2405** (`src/space/`), at true size and distance:
+  - Sol, all planets with their real orbits, turning and tilt, the larger moons, the asteroid
+    belt and Saturn's rings, plus what the series adds or changes: Zeut as the lost fifth planet,
+    now the belt, and a habitable, jungle-covered Venus. Every world can be flown to; the solid
+    ones have terrain in detail down to boulders, and you can land, get out and walk in the local
+    gravity. The gas giants have cloud decks and no ground.
+  - Impulse engines for flight by hand and up to near light speed, linear flight through the
+    half-space beyond about two million kilometres, gravity of the nearest world, air drag and
+    heat. Planets move on their orbits while you fly; `,` and `.` change the rate of time.
+  - Terra is the exception to the real clock: it is kept turned so that Terrania always has
+    morning light, because the spaceport is lit for that hour.
+
 ## Sources for the ship
 
 The deck stack and room list follow the published cutaway drawings (Risszeichnungen) of the
@@ -117,6 +153,10 @@ that the Korvette cutaway shows, because a 30 m one does not fit beside the cent
 30 m jets stand outside on the apron. And the decks are roomier than a real 60 m hull would
 allow in places, so that a third-person camera has space.
 
+The lore of the solar system (Zeut, the Venus jungle, linear flight) is written from general
+knowledge of the series, not checked against Perrypedia line by line. Speeds and times of
+flight are chosen so that a trip takes minutes.
+
 ## How it is built
 
 TypeScript, Vite and three.js; no model files. Everything is generated in code at start-up:
@@ -126,6 +166,12 @@ TypeScript, Vite and three.js; no model files. Everything is generated in code a
 - `src/world/`: materials, sky, spaceport, vehicles, effects, and the Korvette
   (`korvette/layout.ts` holds every measure of the ship).
 - `src/ui/`: the HUD.
+- `src/space/`: the Space-Jet and the solar system. `bodies.ts` has the facts of every world,
+  `system.ts` places and draws them, `terrain.ts` (in a worker) and `surface.ts` make the ground,
+  `flight.ts` is the flight model, `voyage.ts` joins jet, flight, cameras and collision,
+  `flighthud.ts` draws the displays. Positions are doubles around a floating origin; the port's
+  own axes hold within 45 km of Terrania, beyond that the scene is the ship's. Bodies are painted
+  back to front by `renderOrder`; never set it on a `Group`, which would sort the group as a whole.
 
 Conventions: meters, +Y up, the ship's axis is the world's Y axis, the ramp points to +Z.
 
@@ -157,6 +203,9 @@ For debugging, `window.perry` offers `teleport`, `local` (a point in the big shi
   (`@actors/generator`): MakeHuman/MPFB CC0 base mesh and Quaternius CC0 animations. Its
   `NOTICE-ASSETS.md` lists every asset; the uniform here uses only garments without a credit
   requirement.
+- Maps of Terra and Luna: NASA imagery, as distributed with
+  [three-globe](https://github.com/vasturiano/three-globe) (MIT). Star catalogue:
+  [d3-celestial](https://github.com/ofrohn/d3-celestial) (BSD-3-Clause).
 - [three.js](https://threejs.org/) and [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh), MIT.
 
 ## Sound

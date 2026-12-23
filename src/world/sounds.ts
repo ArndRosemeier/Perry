@@ -58,6 +58,9 @@ export function spaceAt(world: World, p: THREE.Vector3, cell: string): string {
 /** What each space sounds like when nothing is near: bed name and level. */
 const BEDS: Record<string, [string, number, number?][]> = {
   outside: [["spaceport", 1]],
+  "jet:cockpit": [["interior", 0.45], ["console", 0.5]],
+  "jet:main": [["interior", 0.8]],
+  "jet:shaft": [["interior", 0.4]],
   "korvette:1": [["interior", 0.7], ["spaceport", 0.45, 1300]],
   "korvette:2": [["interior", 0.6], ["hall", 0.45]],
   "korvette:3": [["interior", 0.8]],
@@ -81,8 +84,8 @@ const STRIDE = { walk: 0.74, run: 1.18 };
 const STEPS = { metal: ["step_metal_1", "step_metal_2", "step_metal_3", "step_metal_4"], concrete: ["step_concrete_1", "step_concrete_2", "step_concrete_3", "step_concrete_4"] };
 
 export interface Soundscape {
-  /** Once a frame, after the player and camera have moved. */
-  update(dt: number, camera: THREE.Camera, body: PlayerBody): void;
+  /** Once a frame, after the player and camera have moved. `elsewhere` names a space that is not part of the port (the Space-Jet, another world). */
+  update(dt: number, camera: THREE.Camera, body: PlayerBody, elsewhere?: string | null): void;
 }
 
 export function createSoundscape(world: World, robots: () => readonly Robot[] = () => []): Soundscape {
@@ -147,9 +150,9 @@ export function createSoundscape(world: World, robots: () => readonly Robot[] = 
   const listener = new THREE.Vector3();
 
   return {
-    update(dt, camera, body) {
+    update(dt, camera, body, elsewhere = null) {
       camera.getWorldPosition(listener);
-      const space = spaceAt(world, listener, cells.cameraCell);
+      const space = elsewhere ?? spaceAt(world, listener, cells.cameraCell);
       if (space !== last) {
         last = space;
         if (sound.ctx) sound.preload(...STEPS.metal, ...STEPS.concrete, "land", "chime");
@@ -205,8 +208,8 @@ export function createSoundscape(world: World, robots: () => readonly Robot[] = 
 
       // footsteps: one per stride walked on the ground, on the deck plates or on the apron
       const feet = body.position;
-      const pspace = spaceAt(world, _feet.set(feet.x, feet.y + 1, feet.z), cells.playerCell);
-      const surface = pspace === "outside" && !body.onBelt && !onRamp(feet) ? "concrete" : "metal";
+      const pspace = elsewhere ?? spaceAt(world, _feet.set(feet.x, feet.y + 1, feet.z), cells.playerCell);
+      const surface = (pspace === "outside" || pspace === "world") && !body.onBelt && !onRamp(feet) ? "concrete" : "metal";
       if (body.onGround && !ride && (body.gait === "walk" || body.gait === "run")) {
         stride += body.speed * dt;
         const len = body.gait === "run" ? STRIDE.run : STRIDE.walk;

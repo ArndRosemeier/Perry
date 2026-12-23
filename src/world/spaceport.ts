@@ -700,7 +700,8 @@ export function buildSpaceport(c: Ctx): Belt[] {
     [-104, 30, 2.0, "SJ-12", 22],
     [150, -110, 0.6, "SJ-3", 22],
   ] as const) {
-    b.at(x, 0, z, ry, () => spaceJet(c, 30, { name }));
+    // SJ-7 is the player's own, and moves (src/space/jet.ts)
+    if (name !== "SJ-7") b.at(x, 0, z, ry, () => spaceJet(c, 30, { name }));
     b.at(x, 0, z, 0, () => {
       b.add(arcSlab(r - 0.2, r + 0.2, 0, TAU, 0.004, 0.016, 96), M.paintYellow, undefined, { collide: false });
       b.add(arcSlab(r + 1.6, r + 1.72, 0, TAU, 0.004, 0.016, 96), M.paintWhite, undefined, { collide: false });

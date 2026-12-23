@@ -379,7 +379,7 @@ export class RobotCrew {
       { look: 1, start: P(11.2, 24.2), yaw: -Math.PI / 2, height: 0.5, script: (r) => loader(r, cargo) },
       { look: 2, start: P(0, 0), yaw: 0, height: 0.58, script: (r) => jetCrew(r, traffic, 0) },
       { look: 0, start: P(0, 0), yaw: 0, height: 0.52, script: (r) => jetCrew(r, traffic, 1) },
-      { look: 1, start: P(96 + 5.6, 44 + 5.6), yaw: 0, height: 0.6, script: (r) => inspector(r, 96, 44, -2.2) },
+      { look: 1, start: P(150 + 5.6, -110 + 5.6), yaw: 0, height: 0.6, script: (r) => inspector(r, 150, -110, 0.6) },
       { look: 3, start: P(-104 - 5.6, 30 + 5.6), yaw: 0, height: 0.55, script: (r) => inspector(r, -104, 30, 2.0) },
     ];
     const { Character } = await import("@actors/generator");

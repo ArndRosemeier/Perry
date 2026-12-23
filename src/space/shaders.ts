@@ -19,7 +19,7 @@ export const AIR = /* glsl */ `
 uniform vec4 uRay;   // rgb scattering per radius, a = density scale height in radii
 uniform vec4 uMie;   // rgb tint times scattering per radius, a = top of the air in radii (above 1)
 uniform vec3 uSun;   // toward the sun, body axes
-const float SUN_E = 15.0;
+const float SUN_E = 7.5;
 
 /** Air between a height and space along a slanted way (Chapman's function, Schueler's fit), in scale heights times H. */
 float airMass(float r, float c) {
@@ -32,7 +32,7 @@ float airMass(float r, float c) {
 }
 vec3 sunThrough(vec3 p) {
   float r = length(p);
-  return exp(-(uRay.rgb + uMie.rgb * 1.1) * airMass(r, dot(p, uSun) / r));
+  return exp(-(uRay.rgb + uMie.r * 1.1) * airMass(r, dot(p, uSun) / r));
 }
 vec2 sphere(vec3 o, vec3 d, float r) {
   float b = dot(o, d), c = dot(o, o) - r * r, q = b * b - c;
@@ -60,13 +60,13 @@ vec3 scatter(vec3 o, vec3 d, float t0, float t1, out vec3 through) {
     prev = s;
     float r = length(p);
     float rho = exp(-max(r - 1.0, 0.0) / uRay.a);
-    vec3 ext = (uRay.rgb + uMie.rgb * 1.1) * rho;
+    vec3 ext = (uRay.rgb + uMie.r * 1.1) * rho;
     vec3 cut = exp(-ext * dt);
     // the ground's shadow, soft at its edge
     float c = dot(p, uSun) / r;
     vec3 lit = sunThrough(p) * smoothstep(-0.02, 0.02, c + sqrt(max(0.0, 1.0 - 1.0 / (r * r))));
     // light that has been scattered more than once, in all directions
-    vec3 more = 0.055 * smoothstep(-0.12, 0.35, c) * (uRay.rgb + uMie.rgb) * rho;
+    vec3 more = 0.034 * smoothstep(-0.12, 0.35, c) * (uRay.rgb + uMie.rgb) * rho;
     vec3 src = (uRay.rgb * pr + uMie.rgb * pm) * rho * lit + more;
     sum += through * src * (1.0 - cut) / max(ext, vec3(1e-6));
     through *= cut;
@@ -91,7 +91,9 @@ varying vec3 vN;
 varying vec3 vAt;     // body axes, metres
 varying vec3 vNear;   // the same, counted from a grid point close by: exact to the centimetre
 varying vec3 vView;
+varying vec3 vNv;
 void main() {
+  vNv = normalMatrix * normal;
   vPaint = paint;
   vN = normal;
   vAt = uCentre + position;
@@ -117,6 +119,7 @@ varying vec3 vN;
 varying vec3 vAt;
 varying vec3 vNear;
 varying vec3 vView;
+varying vec3 vNv;
 uniform vec3 uCam;      // body axes, metres
 uniform float uR;
 uniform sampler2D uGrain;
@@ -227,8 +230,8 @@ void main() {
   col *= 1.0 + bump * 0.75 * (1.0 - water);
 #ifdef MARSIAN
   // four centuries of terraforming: lichen and forest in the lowlands, lakes in the deepest basins
-  float low = smoothstep(0.36, 0.24, vPaint.x + bump * 0.04);
-  col = mix(col, vec3(0.085, 0.10, 0.045), low * smoothstep(0.38, 0.62, vPaint.y + bump * 0.3) * 0.85 * (1.0 - vPaint.z));
+  float low = smoothstep(0.33, 0.2, vPaint.x + bump * 0.02);
+  col = mix(col, vec3(0.085, 0.10, 0.045), low * smoothstep(0.4, 0.66, vPaint.y + bump * 0.12) * 0.75 * (1.0 - vPaint.z));
 #endif
 #ifdef LAVA
   glow = vec3(1.0, 0.26, 0.04) * smoothstep(0.55, 0.95, vPaint.z) * (0.35 + 1.6 * smoothstep(0.55, 0.75, g2.x + g.x * 0.3));
@@ -237,7 +240,7 @@ void main() {
   vec3 at = up * (1.0 + max(length(vAt) / uR - 1.0, 0.0));
   float ndl = max(dot(n, uSun), 0.0);
   float horizon = smoothstep(-0.015, 0.02, dot(up, uSun));
-  vec3 sunlight = (uRay.a > 0.0 ? sunThrough(at) : vec3(1.0)) * horizon * 3.3 * shade * getShadowMask();
+  vec3 sunlight = (uRay.a > 0.0 ? sunThrough(at) : vec3(1.0)) * horizon * 2.7 * shade * mix(getShadowMask(), 1.0, smoothstep(230.0, 300.0, dist));
   float day = clamp(dot(up, uSun) * 1.6 + 0.18, 0.0, 1.0);
   vec3 sky = uRay.a > 0.0 ? (uRay.rgb / max(uRay.b, uRay.r) * 0.55 + uMie.rgb / max(uMie.r, 1e-6) * 0.25) * day * 0.55 : vec3(0.0);
   // airless ground throws light straight back at the sun (full moon), dusty air softens it
@@ -249,11 +252,23 @@ void main() {
     vec3 wn = normalize(up - (tx * dn.x + ty * dn.y) * 0.045);
     vec3 hv = normalize(vdir + uSun);
     float fr = 0.02 + 0.98 * pow(1.0 - max(dot(wn, vdir), 0.0), 5.0);
-    float sp = pow(max(dot(wn, hv), 0.0), 220.0) * 7.0 + pow(max(dot(wn, hv), 0.0), 26.0) * 0.16;
+    float sp = pow(max(dot(wn, hv), 0.0), 220.0) * 2.6 + pow(max(dot(wn, hv), 0.0), 26.0) * 0.16;
     vec3 sea = col * (sunlight * max(dot(up, uSun), 0.0) + sky) * 0.9 + sunlight * sp * (0.3 + fr) + sky * fr * 1.2;
     lit = mix(lit, sea, water);
   }
   lit += glow;
+#if NUM_POINT_LIGHTS > 0
+  // the ship's lamps on the ground beneath it
+  if (dist < 120.0) {
+    vec3 lamp = vec3(0.0);
+    for (int i = 0; i < NUM_POINT_LIGHTS; i++) {
+      vec3 l = pointLights[i].position - vView;
+      float ld = length(l);
+      lamp += pointLights[i].color * max(dot(l / ld, normalize(vNv)), 0.0) * getDistanceAttenuation(ld, pointLights[i].distance, pointLights[i].decay);
+    }
+    lit += col * lamp * 0.32;
+  }
+#endif
 
   if (uRay.a > 0.0) {
     vec3 o = uCam / uR;
@@ -284,7 +299,7 @@ uniform float uR;
 ${AIR}
 void main() {
   vec3 o = uCam / uR;
-  vec3 d = normalize(vAt - o);
+  vec3 d = normalize(vAt / uR - o);
   vec2 top = sphere(o, d, 1.0 + uMie.a);
   if (top.y < 0.0) discard;
   float t1 = top.y;
@@ -292,6 +307,8 @@ void main() {
   if (hit.x > 0.0) t1 = hit.x;
   vec3 thr;
   vec3 c = scatter(o, d, max(top.x, 0.0), t1, thr);
+  // the bare sky counts for more than haze before the ground
+  c *= 1.0 + 0.25 * (hit.x > 0.0 ? 0.0 : 1.0);
   gl_FragColor = vec4(c, dot(thr, vec3(0.3333)));
 }`;
 
@@ -342,7 +359,7 @@ void main() {
   vec3 sun = sunThrough(at) * smoothstep(-0.05, 0.12, mu);
   bool below = length(o) < 1.0 + uHeight / uR;
   float shade = below ? 0.5 : 0.35 + 0.75 * clamp(mu, 0.0, 1.0);
-  vec3 col = uTint * body * (sun * shade * 1.55 + vec3(0.05, 0.065, 0.09) * smoothstep(-0.2, 0.3, mu));
+  vec3 col = uTint * body * (sun * shade * 1.1 + vec3(0.05, 0.065, 0.09) * smoothstep(-0.2, 0.3, mu));
   float t0 = max(0.0, sphere(o, d, 1.0 + uMie.a).x);
   vec3 thr;
   vec3 air = scatter(o, d, t0, dist, thr);
@@ -420,9 +437,9 @@ void main() {
     float t = -p.y / uSun.y;
     if (t > 0.0) light *= 1.0 - 0.85 * ringAt(length((p + uSun * t).xz));
   }
-  col *= light * 3.0 * mix(0.55, 1.0, pow(view, 0.45));
+  col *= light * 1.55 * mix(0.55, 1.0, pow(view, 0.45));
   // the haze above the clouds
-  vec3 haze = mix(uBelt[4], vec3(0.45, 0.6, 1.0), 0.45) * pow(1.0 - view, 3.0) * smoothstep(-0.12, 0.3, mu) * 0.55;
+  vec3 haze = mix(uBelt[4], vec3(0.45, 0.6, 1.0), 0.45) * pow(1.0 - view, 3.0) * smoothstep(-0.12, 0.3, mu) * 0.32;
   gl_FragColor = vec4(col + haze, 1.0);
 }`;
 
@@ -467,7 +484,7 @@ void main() {
   float same = sign(v.y) * sign(uSun.y);
   float light = same > 0.0 ? 0.55 + 0.45 * abs(uSun.y) : 0.24 * (1.0 - a * 0.7);
   light *= 1.0 + 1.2 * pow(max(dot(-v, uSun), 0.0), 8.0);
-  gl_FragColor = vec4(col * light * shadow * 2.6, a);
+  gl_FragColor = vec4(col * light * shadow * 1.35, a);
 }`;
 
 export const sunFragment = /* glsl */ `
@@ -505,7 +522,7 @@ void main() {
   float ray = 0.6 + 0.8 * fbm3(vec3(cos(a) * 2.2, sin(a) * 2.2, r * 0.25 - uTime * 0.002), 5);
   float c = pow(max(r, 1.0), -3.2) * ray;
   float fade = smoothstep(6.0, 2.5, r);
-  gl_FragColor = vec4(vec3(1.0, 0.80, 0.55) * c * fade * 1.5 * uGlare, 1.0);
+  gl_FragColor = vec4(vec3(1.0, 0.80, 0.55) * c * fade * 0.9 * uGlare, 1.0);
 }`;
 
 export const milkyFragment = /* glsl */ `
@@ -527,7 +544,7 @@ void main() {
   float dust = smoothstep(0.44, 0.68, fbm3(vec3(d * 8.0) + 9.0, 6)) * exp(-pow(abs(b) / (0.07 + 0.05 * core), 2.0));
   band *= 1.0 - 0.85 * dust;
   float grainy = pow(n3(d * 420.0), 9.0) * 1.8 * band;
-  vec3 c = mix(vec3(0.42, 0.52, 0.80), vec3(1.0, 0.80, 0.56), core * 0.8) * band * 0.075 + grainy * 0.09;
+  vec3 c = mix(vec3(0.42, 0.52, 0.80), vec3(1.0, 0.80, 0.56), core * 0.8) * band * 0.055 + grainy * 0.07;
   gl_FragColor = vec4(c * uLight, 1.0);
 }`;
 

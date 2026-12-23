@@ -138,7 +138,7 @@ export class Surface {
     mesh.matrixAutoUpdate = false;
     mesh.matrixWorldAutoUpdate = false;
     mesh.frustumCulled = this.cull;
-    mesh.renderOrder = this.group.renderOrder;
+    mesh.renderOrder = -4000;
     mesh.visible = false;
     n.mesh = mesh;
     n.state = 2;
@@ -154,7 +154,6 @@ export class Surface {
    */
   update(cam: THREE.Vector3, world: THREE.Matrix4, focal: number, order: number): void {
     this.frame++;
-    this.group.renderOrder = order;
     const d = cam.length();
     const horizon = d > this.R ? Math.acos(this.R / d) + Math.acos(this.R / (this.R + Math.min(this.R * 0.2, 12_000))) : Math.PI;
     _v.copy(cam).divideScalar(d);

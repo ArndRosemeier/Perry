@@ -1,9 +1,10 @@
 import * as THREE from "three";
+import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { Rng } from "../engine/rng";
 import { type Body, BODIES, type BodyId, PORT, orientation, position } from "./bodies";
 import { FAR_CLAMP, airFragment, airVertex, cloudFragment, coronaFragment, gasFragment, linearFragment, milkyFragment, ringFragment, sunFragment, surfaceFragment, surfaceVertex } from "./shaders";
 import { ChunkWorkers, Surface } from "./surface";
-import type { HeightMap } from "./terrain";
+import { type HeightMap, noise } from "./terrain";
 
 /** The scene's axes and origin within the system: q turns the scene's axes into the system's. */
 export class Frame {
@@ -27,7 +28,7 @@ const col = (hex: string) => new THREE.Color(hex);
 type Palette = [string, string, string, string, string];
 const PALETTES: Partial<Record<BodyId, Palette>> = {
   merkur: ["#6d655e", "#9a9088", "#7d7065", "#d8d0c4", "#5d5650"],
-  venus: ["#4c6430", "#8a7a55", "#2f5022", "#5a7a3a", "#75654c"],
+  venus: ["#434d2c", "#7d7050", "#33441f", "#5a7a3a", "#75654c"],
   terra: ["#5a5340", "#8a8070", "#4a5a34", "#e8ecf0", "#6a6258"],
   luna: ["#77746f", "#a8a5a0", "#8a8782", "#d0cdc8", "#6c6a66"],
   mars: ["#7a3d22", "#c27a4a", "#9a4f2a", "#f4f1ec", "#6a3a26"],
@@ -49,7 +50,7 @@ const PALETTES: Partial<Record<BodyId, Palette>> = {
 };
 
 const GAS: Partial<Record<BodyId, { belts: string[]; turb: number; spot?: [number, number, number, number]; spotCol?: string }>> = {
-  jupiter: { belts: ["#8a7a6c", "#b89c80", "#d9c4a4", "#a8623c", "#efe4cf", "#b5754a", "#dcc6a2", "#8f8074"], turb: 1, spot: [0.62, -0.38, 0.69, 0.17], spotCol: "#b5502e" },
+  jupiter: { belts: ["#8a7a6c", "#b89c80", "#d9c4a4", "#9c6f50", "#efe4cf", "#ae7f5c", "#dcc6a2", "#8f8074"], turb: 1, spot: [0.62, -0.38, 0.69, 0.17], spotCol: "#a8664a" },
   saturn: { belts: ["#8f8a72", "#c9b483", "#dcc794", "#e8d6a8", "#efdfb6", "#e0ca96", "#c8b07c", "#a89a74"], turb: 0.32 },
   uranus: { belts: ["#9fd9de", "#a8dfe2", "#b0e3e6", "#b6e6e8", "#b8e8ea", "#b2e4e8", "#a9dfe4", "#a0d8de"], turb: 0.12 },
   neptun: { belts: ["#2c4fb0", "#3560c8", "#3f70d8", "#345fcb", "#4678e0", "#3a68d2", "#3259be", "#2a4ca8"], turb: 0.5, spot: [0.5, -0.36, -0.78, 0.13], spotCol: "#1c3580" },
@@ -123,14 +124,14 @@ function fromEquator(ra: number, dec: number, out = new THREE.Vector3()): THREE.
 
 /** Stars the Imperium knows by more than their light: for the navigator's screen. */
 export const STARS: { name: string; note: string; dir: THREE.Vector3 }[] = [
-  { name: "Wega", note: "27 Lj · Ferronen", dir: fromEquator(279.234, 38.784) },
-  { name: "M 13", note: "34 000 Lj · Arkon", dir: fromEquator(250.423, 36.46) },
-  { name: "Andromeda", note: "2,5 Mio. Lj", dir: fromEquator(10.685, 41.269) },
-  { name: "Capella", note: "43 Lj", dir: fromEquator(79.172, 45.998) },
-  { name: "Sirius", note: "8,6 Lj", dir: fromEquator(101.287, -16.716) },
-  { name: "Aldebaran", note: "65 Lj", dir: fromEquator(68.98, 16.509) },
-  { name: "Rigel", note: "860 Lj", dir: fromEquator(78.634, -8.202) },
-  { name: "Alpha Centauri", note: "4,3 Lj", dir: fromEquator(219.902, -60.834) },
+  { name: "Wega", note: "27 ly · the Ferrons", dir: fromEquator(279.234, 38.784) },
+  { name: "M 13", note: "34,000 ly · Arkon", dir: fromEquator(250.423, 36.46) },
+  { name: "Andromeda", note: "2.5 million ly", dir: fromEquator(10.685, 41.269) },
+  { name: "Capella", note: "43 ly", dir: fromEquator(79.172, 45.998) },
+  { name: "Sirius", note: "8.6 ly", dir: fromEquator(101.287, -16.716) },
+  { name: "Aldebaran", note: "65 ly", dir: fromEquator(68.98, 16.509) },
+  { name: "Rigel", note: "860 ly", dir: fromEquator(78.634, -8.202) },
+  { name: "Alpha Centauri", note: "4.3 ly", dir: fromEquator(219.902, -60.834) },
 ];
 
 const skyVertex = /* glsl */ `
@@ -170,6 +171,7 @@ export class SystemView {
   /** Set while the ship is in linear flight: the way ahead (scene), 0..1. */
   readonly linear = { on: 0, ahead: new THREE.Vector3(0, 0, 1) };
   loaded = false;
+  private readonly turnBack = new THREE.Quaternion();
   private readonly stars: THREE.Points;
   private readonly milky: THREE.Mesh;
   private readonly tunnel: THREE.Mesh;
@@ -202,7 +204,8 @@ export class SystemView {
     this.corona = new THREE.Mesh(
       new THREE.PlaneGeometry(1, 1),
       new THREE.ShaderMaterial({
-        vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); ${FAR_CLAMP} }`,
+        vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); ${FAR_CLAMP}
+}`,
         fragmentShader: coronaFragment,
         uniforms: { uTime: { value: 0 }, uGlare: { value: 1 } },
         blending: THREE.CustomBlending,
@@ -218,6 +221,11 @@ export class SystemView {
       this.object.add(o);
     }
     this.makeBelt();
+  }
+
+  /** A direction in the system (toward a star), turned into the scene's axes of the last frame. */
+  toScene(dir: THREE.Vector3, out: THREE.Vector3): THREE.Vector3 {
+    return out.copy(dir).applyQuaternion(this.turnBack);
   }
 
   /** Pictures and heights of Terra and Luna, and the star catalogue. */
@@ -424,16 +432,20 @@ void main() {
     const mat = new THREE.MeshStandardMaterial({ name: "asteroid", color: "#7d7268", roughness: 0.95, metalness: 0.05, flatShading: false });
     const dummy = new THREE.Object3D();
     for (let k = 0; k < 4; k++) {
-      const g = new THREE.IcosahedronGeometry(1, 12);
+      const round = new THREE.IcosahedronGeometry(1, 24);
+      round.deleteAttribute("normal");
+      round.deleteAttribute("uv");
+      const g = mergeVertices(round, 1e-5);
       const p = g.getAttribute("position");
       const v = new THREE.Vector3();
       const dents = Array.from({ length: 16 }, () => ({ d: new THREE.Vector3(rng.range(-1, 1), rng.range(-1, 1), rng.range(-1, 1)).normalize(), r: rng.range(0.2, 0.75), h: rng.range(0.05, 0.2) }));
       for (let i = 0; i < p.count; i++) {
         v.fromBufferAttribute(p, i).normalize();
-        let h = 1 + 0.16 * Math.sin(v.x * 3 + k) * Math.cos(v.y * 2.6 - k) + 0.05 * Math.sin(v.z * 11 + v.x * 7) + 0.025 * Math.sin(v.y * 23 + v.x * 17);
+        let h = 1 + 0.3 * noise(v.x * 1.2 + k * 9, v.y * 1.2, v.z * 1.2);
+        for (let f = 3, a = 0.09; f < 40; f *= 2.1, a *= 0.5) h += a * noise(v.x * f, v.y * f + k * 5, v.z * f);
         for (const c of dents) {
           const a = v.angleTo(c.d) / c.r;
-          if (a < 1.4) h += a < 1 ? c.h * (a * a * 1.15 - 1) : c.h * 0.15 * (1.4 - a) * 2.5;
+          if (a < 1.4) h += a < 1 ? c.h * (a * a * 1.15 - 1) * 0.6 : c.h * 0.09 * (1.4 - a) * 2.5;
         }
         v.multiplyScalar(h);
         p.setXYZ(i, v.x, v.y * (0.62 + 0.09 * k), v.z * 0.84);
@@ -474,7 +486,7 @@ void main() {
     camera.updateMatrixWorld();
     const eye = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld);
     const eyeSys = frame.toSystem(eye);
-    const inv = frame.q.clone().invert();
+    const inv = this.turnBack.copy(frame.q).invert();
     const focal = height / (2 * Math.tan((camera.fov * Math.PI) / 360));
     const one = new THREE.Vector3(1, 1, 1);
     const turn = new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(frame.q));

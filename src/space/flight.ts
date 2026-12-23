@@ -271,6 +271,9 @@ export class Flight {
       dir.normalize();
       auto.heading = new THREE.Vector3(Math.sin(this.pad.yaw), 0, Math.cos(this.pad.yaw)).applyQuaternion(PORT.q);
     } else {
+      // in daylight if there is any on the way down
+      const sun = position(this.ref, this.t).negate().normalize().applyQuaternion(orientation(this.ref, this.t).invert());
+      if (dir.dot(sun) < 0.5) dir.addScaledVector(sun, 0.75 - dir.dot(sun)).normalize();
       dir = this.levelGround(dir);
       auto.floor = this.floorAt(dir);
     }

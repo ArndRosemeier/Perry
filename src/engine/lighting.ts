@@ -67,6 +67,7 @@ export class LightRig {
           }
         }
       }
+      if (slot.spot) slot.light.position.copy(slot.spot.position); // lamps aboard a ship move with it
       slot.light.intensity = slot.spot ? slot.spot.intensity * LAMP_GAIN * slot.level * slot.level : 0;
     }
   }
@@ -75,19 +76,24 @@ export class LightRig {
 /** One place to trim every lamp of the pool. */
 const LAMP_GAIN = 0.8;
 
+const _up = new THREE.Vector3(0, 1, 0);
+const _side = new THREE.Vector3(1, 0, 0);
+
 /** The sun: one directional light whose shadow follows the viewer. */
 export class Sun {
   readonly light: THREE.DirectionalLight;
+  readonly direction: THREE.Vector3;
   private readonly half = 115;
   private readonly right = new THREE.Vector3();
   private readonly up = new THREE.Vector3();
 
   constructor(
-    readonly direction: THREE.Vector3,
+    direction: THREE.Vector3,
     mapSize: number,
     /** three's soft shadows add the bias without minding a reversed depth buffer, so its sign must turn. */
     reversedDepth = false,
   ) {
+    this.direction = direction.clone();
     const l = new THREE.DirectionalLight(0xfff1dc, 3.4);
     l.castShadow = true;
     l.shadow.mapSize.set(mapSize, mapSize);
@@ -104,6 +110,14 @@ export class Sun {
     l.shadow.radius = 2.2;
     this.light = l;
     this.right.crossVectors(new THREE.Vector3(0, 1, 0), direction).normalize();
+    this.up.crossVectors(direction, this.right).normalize();
+  }
+
+  /** Turns the light: `direction` points to the sun. */
+  aim(direction: THREE.Vector3): void {
+    if (this.direction.distanceToSquared(direction) < 1e-9) return;
+    this.direction.copy(direction);
+    this.right.crossVectors(Math.abs(direction.y) < 0.99 ? _up : _side, direction).normalize();
     this.up.crossVectors(direction, this.right).normalize();
   }
 

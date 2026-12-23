@@ -23,6 +23,8 @@ import { fieldState } from "./world/giant/shaft";
 import { panoramaView } from "./world/giant/core";
 import { sound } from "./engine/audio";
 import { createSoundscape } from "./world/sounds";
+import { type BodyId, position } from "./space/bodies";
+import { Voyage } from "./space/voyage";
 import { RobotCrew } from "./world/traffic/robots";
 
 const params = new URLSearchParams(location.search);
@@ -62,7 +64,7 @@ async function start(): Promise<void> {
 
   const scene = new THREE.Scene();
   scene.fog = new THREE.FogExp2(0xbcd2e4, 0.00042);
-  const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.12, 9000);
+  const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.12, renderer.capabilities.reversedDepthBuffer ? 1e13 : 60_000);
   const sky = createSky();
   sky.scale.setScalar(8000);
   scene.add(sky);
@@ -126,6 +128,9 @@ async function start(): Promise<void> {
     panoramaView.value = big.texture;
   }
 
+  // the player's Space-Jet and the solar system it flies in
+  const voyage = new Voyage({ renderer, camera, scene, jet: world.jet, collision: world.collision, sun, sky, skyEnv, hud: document.getElementById("hud")!, reversed: renderer.capabilities.reversedDepthBuffer });
+
   const soundscape = createSoundscape(world, () => crew?.robots ?? []);
   const input = new Input(canvas);
   const body = new PlayerBody(world.collision, world.shafts);
@@ -150,6 +155,10 @@ async function start(): Promise<void> {
   blob.rotation.x = -Math.PI / 2;
   blob.renderOrder = 6;
   scene.add(blob);
+
+  hud.progress(0.55, "Charting the solar system");
+  await nextFrame();
+  await voyage.system.load(import.meta.env.BASE_URL).catch((err) => console.error("The solar system's charts could not be loaded.", err));
 
   hud.progress(0.6, "Loading the character");
   await nextFrame();
@@ -203,7 +212,9 @@ async function start(): Promise<void> {
   follow.update(0.016, input, body.position);
   sun.update(body.position, new THREE.Vector3(0, CY, 0), R + 8);
   rig.update(1, body.position, 0);
+  voyage.system.object.visible = true;
   await renderer.compileAsync(scene, camera);
+  voyage.system.object.visible = false;
   composer.render();
 
   const shipCentre = new THREE.Vector3(0, CY, 0);
@@ -211,7 +222,8 @@ async function start(): Promise<void> {
   let time = 0;
   let inside = false;
   let envBlend = 0;
-  const english = (name: string) => DECKS.find((d) => d.name === name)?.en ?? STOPS.find((s) => s.name === name)?.en ?? "Landing field";
+  const aboardJet: Record<string, string> = { Boden: "Ground", Hauptdeck: "Main deck", Kuppel: "Control dome" };
+  const english = (name: string) => aboardJet[name] ?? DECKS.find((d) => d.name === name)?.en ?? STOPS.find((s) => s.name === name)?.en ?? "Landing field";
   const fogOut = { color: new THREE.Color(0xbcd2e4), density: 0.00042 };
   const fogIn = { color: new THREE.Color(0x232a33), density: 0.0016 };
   const fog = scene.fog as THREE.FogExp2;
@@ -223,6 +235,8 @@ async function start(): Promise<void> {
 
   const place = (): Place => {
     const p = body.position;
+    const jet = voyage.placeName(p);
+    if (jet) return jet;
     if (cells.playerCell !== OUTSIDE) {
       const area = world.giant.areaOf(cells.playerCell);
       const st = STOPS.find((s) => s.id === area);
@@ -245,22 +259,39 @@ async function start(): Promise<void> {
 
   const step = (dt: number) => {
     time += dt;
-    body.update(dt, input, follow.yaw);
-    world.traffic.update(dt, body.position);
-    crew?.update(dt, camera.position);
-    figure.object.position.copy(body.position);
-    figure.object.rotation.y = body.yaw;
-    if (body.ride) figure.object.position.y += Math.sin(time * 1.7) * 0.03 - 0.02;
-    figure.setGait(body.gait, body.speed);
-    figure.update(dt);
-    follow.update(dt, input, body.position);
+    const seated = voyage.piloting;
+    voyage.fly(dt, input, body);
+    if (!seated && !voyage.piloting) body.update(dt, input, follow.yaw);
+    if (voyage.portVisible) {
+      world.traffic.update(dt, body.position);
+      crew?.update(dt, camera.position);
+    }
+    if (crew) crew.object.visible = voyage.portVisible;
+    if (voyage.piloting) {
+      voyage.seat(figure, body);
+      figure.update(dt);
+      voyage.camera(dt);
+    } else {
+      if (seated) {
+        follow.yaw = body.yaw;
+        follow.snap();
+      }
+      figure.object.visible = true;
+      figure.pose(null);
+      figure.object.position.copy(body.position);
+      figure.object.rotation.set(0, body.yaw, 0);
+      if (body.ride) figure.object.position.y += Math.sin(time * 1.7) * 0.03 - 0.02;
+      figure.setGait(body.gait, body.speed);
+      figure.update(dt);
+      follow.update(dt, input, body.position);
+    }
 
     const p = body.position;
     // the big ship: what can be seen from here, what must be built, what can go
     const ride = body.ride && body.ride.spec === MAIN_SHAFT ? STOPS[body.ride.target]!.id : null;
     outsideVisible = cells.update(camera, p, dt, ride ? [`${ride}:lobby`, ride] : []);
-    world.scene.visible = outsideVisible;
-    world.traffic.object.visible = outsideVisible;
+    world.scene.visible = outsideVisible && voyage.portVisible;
+    world.traffic.object.visible = outsideVisible && voyage.portVisible;
     sky.visible = outsideVisible;
     renderer.shadowMap.autoUpdate = outsideVisible;
     sun.light.intensity = outsideVisible ? 3.4 : 0;
@@ -275,10 +306,12 @@ async function start(): Promise<void> {
     fieldState.active = body.ride && body.ride.spec === MAIN_SHAFT && !body.ride.arrived(p.y) ? 1 : 0;
     for (const f of beltAnimation) f(dt);
 
-    inside = insideHull(camera.position.x, camera.position.y, camera.position.z) || inGiant;
-    const deck = cells.playerCell !== OUTSIDE ? world.giant.areaOf(cells.playerCell) : insideHull(p.x, p.y + 1, p.z) && p.y > 3 ? (deckAt(p.y)?.n ?? DECKS.reduce((a, b) => (Math.abs(b.y - p.y) < Math.abs(a.y - p.y) ? b : a)).n) : 0;
+    const aboard = voyage.deckOf(p);
+    inside = insideHull(camera.position.x, camera.position.y, camera.position.z) || inGiant || aboard === "main" || aboard === "shaft";
+    const deck = aboard ? "jet" : cells.playerCell !== OUTSIDE ? world.giant.areaOf(cells.playerCell) : insideHull(p.x, p.y + 1, p.z) && p.y > 3 ? (deckAt(p.y)?.n ?? DECKS.reduce((a, b) => (Math.abs(b.y - p.y) < Math.abs(a.y - p.y) ? b : a)).n) : 0;
     rig.update(dt, p, deck);
-    sun.update(p, shipCentre, R + 8);
+    if (voyage.away) sun.update(world.jet.object.position, world.jet.object.position, 20);
+    else sun.update(p, shipCentre, R + 8);
 
     surface.ambient.set(0.18, 0.23, 0.29).multiplyScalar(inside ? 0.12 : 1);
     // indoors the sky no longer lights surfaces; a neutral room does
@@ -291,13 +324,17 @@ async function start(): Promise<void> {
       scene.environmentIntensity = (envBlend >= 0.5 ? 0.2 : 0.9) * (0.25 + 0.75 * dip);
     }
 
+    voyage.light(dt, { indoors: inside, fog, body });
+    // the jet's cockpit and other worlds have no polished ground
+    surface.floor = voyage.open > 0.3 ? 0 : 1;
+
     // blob shadow: found by a ray down, shown where the sun's own shadow is not
     const ground = world.collision.groundBelow(new THREE.Vector3(p.x, p.y + 0.6, p.z), 4);
-    blob.visible = ground !== null;
+    blob.visible = ground !== null && !voyage.piloting;
     if (ground !== null) {
       blob.position.set(p.x, ground + 0.02, p.z);
       const lift = Math.max(0, p.y - ground);
-      (blob.material as THREE.MeshBasicMaterial).opacity = (insideHull(p.x, p.y + 1, p.z) || Math.hypot(p.x, p.z) < 30 || !outsideVisible || cells.playerCell !== OUTSIDE ? 0.85 : 0.0) * Math.max(0, 1 - lift / 3);
+      (blob.material as THREE.MeshBasicMaterial).opacity = (insideHull(p.x, p.y + 1, p.z) || Math.hypot(p.x, p.z) < 30 || !outsideVisible || cells.playerCell !== OUTSIDE || aboard ? 0.85 : 0.0) * Math.max(0, 1 - lift / 3);
     }
 
     field.update(dt, body.ride ? body.velocity.y * 0.9 + 0.25 : 0.25, p.y, body.ride && !body.ride.arrived(p.y) ? 1 : 0);
@@ -307,7 +344,7 @@ async function start(): Promise<void> {
       (m.material as THREE.MeshStandardMaterial).emissiveIntensity = glowBase[i]! * (0.82 + 0.18 * Math.sin(time * (1.3 + (i % 5) * 0.37) + i));
     });
 
-    soundscape.update(dt, camera, body);
+    soundscape.update(dt, camera, body, aboard ? `jet:${aboard}` : voyage.away ? "world" : voyage.open > 0.5 ? "sky" : null);
     if (input.hit("KeyM")) {
       sound.muted = !sound.muted;
       notice = sound.muted ? "Sound off <span class='sep'>|</span> <b>M</b> to switch it on" : "Sound on";
@@ -327,7 +364,10 @@ async function start(): Promise<void> {
       hud.setShaft(null, 0, 0, () => "");
       hud.setHint(input.locked ? "<b>W</b><b>A</b><b>S</b><b>D</b> walk <span class='sep'>|</span> <b>Shift</b> run <span class='sep'>|</span> <b>Esc</b> free the mouse" : "Click to look around <span class='sep'>|</span> <b>W</b><b>A</b><b>S</b><b>D</b> walk <span class='sep'>|</span> <b>Shift</b> run");
     }
+    const flightHint = voyage.hint(p);
+    if (flightHint !== null && !body.ride) hud.setHint(flightHint);
     if (noticeTime > 0) hud.setHint(notice);
+    voyage.overlay(dt);
     input.endFrame();
   };
 
@@ -357,6 +397,7 @@ async function start(): Promise<void> {
     scene,
     renderer,
     world,
+    voyage,
     teleport(x: number, y: number, z: number, yaw = 0, camYaw = yaw, pitch = 0.12, distance = 4.2) {
       body.teleport(x, y, z, yaw);
       follow.yaw = camYaw;
@@ -369,6 +410,14 @@ async function start(): Promise<void> {
       for (let t = 0; t < seconds; t += dt) step(dt);
       renderer.info.reset();
       composer.render();
+    },
+    /** Where a body is, seen from the sun, at the flight's time. */
+    sysPos(id: BodyId) {
+      return position(id, voyage.flight.t);
+    },
+    /** One step of the game without drawing it. */
+    stepOnly(dt: number) {
+      step(dt);
     },
     /** Renders one frame from a free camera (for overview shots); the game does not move. */
     view(x: number, y: number, z: number, tx: number, ty: number, tz: number, fov = 58) {

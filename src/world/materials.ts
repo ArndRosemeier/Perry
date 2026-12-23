@@ -174,16 +174,26 @@ export interface Weather {
  * Breaks up a tiling texture with wear that lies in the world, not in the tile: broad stains,
  * polished and dull patches, rubber marks. So a large floor never shows its repeat.
  */
+/** 1 once the land beyond the port is drawn: the landing field then melts into it at its edge. */
+export const fieldEdge = { value: 0 };
+
 export function weather(mat: THREE.MeshStandardMaterial, w: Weather): void {
   mat.onBeforeCompile = (shader) => {
+    if (w.tracks) shader.uniforms.uEdge = fieldEdge;
     shader.uniforms.uWear = { value: new THREE.Vector4(1 / w.scale, w.dirt, w.gloss, w.tracks ? 1 : 0) };
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vWearPos;")
       .replace("#include <project_vertex>", "#include <project_vertex>\nvWearPos = (modelMatrix * vec4(transformed, 1.0)).xyz;");
     shader.fragmentShader = shader.fragmentShader
       .replace(
+        "#include <clipping_planes_fragment>",
+        w.tracks ? `#include <clipping_planes_fragment>
+  if (uEdge > 0.0 && wearHash(floor(gl_FragCoord.xy)) < uEdge * smoothstep(1900.0, 2950.0, length(vWearPos.xz))) discard;` : "#include <clipping_planes_fragment>",
+      )
+      .replace(
         "#include <common>",
         /* glsl */ `#include <common>
+${w.tracks ? "uniform float uEdge;" : ""}
 varying vec3 vWearPos;
 uniform vec4 uWear;
 float wearHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
